@@ -3114,22 +3114,11 @@ export async function generateUserNodesList(userOrConfig, workerHost, queryOverr
   // اعمال نام گویا (کشور/نوع نود/خانوادهٔ آدرس) + سقف تعداد نود ساب‌لینک کاربر
   const finalized = finalizeMiliSubscriptionLinks(rotatedLinks, subNodeCount);
 
-  // خانوادهٔ WARP (WARP / WARP PRO / WARP چندلوکیشن) در انتهای ساب‌لینک با نام اختصاصی خودش
-  const warpAllowed = !protoFilter || protoFilter === 'warp' || protoFilter === 'wireguard';
-  // WARP و WARP PRO بدون نیاز به هیچ تنظیمی همیشه حاضرند؛ فقط حذف کامل آن‌ها
-  // با ?proto=vless (یا پروتکل دیگر) یا ?nowarp=1 ممکن است.
-  const nowarp = String(queryOverrides.nowarp || '') === '1'
-    || (cfg.warp === 'no' && cfg.warpPro === 'no' && cfg.warpMl === 'no');
-  // در حالت آی‌پی ثابت، نودهای WARP هم ساخته نمی‌شوند تا هیچ نودی با آی‌پی/کشور
-  // متفاوت در کلاینت نباشد و قول «آی‌پی ثابت» واقعاً حفظ شود.
-  const warpLinks = warpAllowed && !domainMode && !ipv6Mode && !fixedIpMode && !egressCountryMode && !nowarp
-    ? await buildWarpFamilyLinks(cfg, { always: true })
-    : [];
+  // WARP و OpenVPN از پنل حذف شده‌اند؛ ساب‌لینک فقط نودهای VLESS/Trojan/xHTTP/SS دارد.
+  const warpLinks = [];
 
   // ساب‌لینک فقط نود واقعی دارد: نودهای «اطلاع‌رسانی» با آدرس 127.0.0.1 در کلاینت
   // کار نمی‌کردند و کاربر فکر می‌کرد نود خراب است؛ دیگر تزریق نمی‌شوند.
-  // سقف روی مجموع نودهای اصلی و WARP اعمال می‌شود؛ جای WARP حفظ می‌شود
-  // و اگر لازم شد فقط از انتهای نودهای اصلی کم می‌کنیم.
   const combined = [...finalized, ...warpLinks];
   const result = combined.length <= MAX_SUB_NODE_COUNT
     ? combined
@@ -3175,89 +3164,6 @@ export async function handleSubscriptionResponse(request, userOrConfig, url = nu
 
   const target = detectTargetFromRequest(request, url);
 
-  // ساب‌لینک OpenVPN: پروفایل خام (قابل ایمپورت در کلاینت‌های OpenVPN)
-  if (['ovpn', 'openvpn'].includes(target)) {
-    if (!isEnabledValue(cfg.ovpn, true)) {
-      return new Response('نودهای OpenVPN در پنل مدیریت miliconfig خاموش است.', {
-        status: 403,
-        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }
-      });
-    }
-    const ovpnNodes = await fetchOpenVpnNodes(cfg);
-    if (!ovpnNodes.length) {
-      return new Response('در حال حاضر پروفایل OpenVPN در دسترس نیست؛ لطفاً بعداً تلاش کنید.', {
-        status: 503,
-        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }
-      });
-    }
-    // ?format=zip → همهٔ پروفایل‌ها در یک بستهٔ قابل دانلود؛ در غیر این صورت تک‌فایل .ovpn
-    const wantZip = ['zip', 'bundle', 'pack'].includes(String(url.searchParams.get('format') || '').toLowerCase());
-    if (wantZip) {
-      const used = new Set();
-      const files = [];
-      const seed = String(userOrConfig?.uuid || cfg.wk || BRAND_NAME);
-      const chosenTuning = resolveOvpnTuningPresets(cfg.ovpnTuning);
-      ovpnNodes.slice(0, 10).forEach((node, idx) => {
-        const code = String(node.country || 'ML').toUpperCase();
-        for (const preset of chosenTuning) {
-          let name = `${BRAND_NAME}-${code}-${String(idx + 1).padStart(2, '0')}-${preset.id}.ovpn`;
-          while (used.has(name)) name = name.replace(/\.ovpn$/, `-${Date.now() % 997}.ovpn`);
-          used.add(name);
-          const header = `# ${BRAND_NAME} OpenVPN — ${code} ${node.server}:${node.port}/${node.proto} (${preset.id})\n`;
-          files.push({ name, data: header + buildOvpnVariant(node.profile, node, preset, seed) });
-        }
-      });
-      files.push({
-        name: 'servers.txt',
-        data: [
-          `# ${BRAND_NAME} OpenVPN servers in this bundle`,
-          ...ovpnNodes.slice(0, 10).map((node, idx) =>
-            `${String(idx + 1).padStart(2, '0')}\t${node.country || 'ML'}\t${node.server}\t${node.port}\t${node.proto}\t${node.cipher}`
-          )
-        ].join('\n') + '\n'
-      });
-      files.push({
-        name: 'README.txt',
-        data: [
-          `${BRAND_NAME} — ${files.length} OpenVPN profile(s)`,
-          '',
-          'هر سرور در سه پروفایل تنظیم شده ارائه می‌شود (balanced / mtu-safe / mobile).',
-          'اگر یکی وصل نشد، پروفایل بعدی همان کشور را امتحان کنید.',
-          'Import into OpenVPN Connect / AmneziaVPN / OpenVPN GUI.',
-          'Username/password for public VPNGate servers: vpn / vpn',
-          '',
-          `profiles: ${ovpnNodes.length} servers x ${chosenTuning.length} tuning presets`
-        ].join('\n')
-      });
-      return new Response(buildZip(files), {
-        status: 200,
-        headers: {
-          'Content-Type': 'application/zip',
-          'Content-Disposition': 'attachment; filename="miliconfig-openvpn.zip"',
-          'Cache-Control': 'no-store',
-          'Access-Control-Allow-Origin': '*'
-        }
-      });
-    }
-    const first = ovpnNodes[0];
-    const firstTuning = resolveOvpnTuningPresets(cfg.ovpnTuning)[0];
-    const body = [
-      `# ${BRAND_NAME} OpenVPN - ${first.country || 'ML'} (${first.server}:${first.port}/${first.proto})`,
-      `# ${ovpnNodes.length} سرور در این ساب‌لینک موجود است؛ برای بستهٔ کامل ?format=zip`,
-      `# tuning: ${firstTuning.id}`,
-      buildOvpnVariant(first.profile, first, firstTuning, String(userOrConfig?.uuid || cfg.wk || BRAND_NAME))
-    ].join('\n');
-    return new Response(body, {
-      status: 200,
-      headers: {
-        'Content-Type': 'application/x-openvpn-profile; charset=utf-8',
-        'Content-Disposition': 'attachment; filename="miliconfig-openvpn.ovpn"',
-        'Cache-Control': 'no-store',
-        'Access-Control-Allow-Origin': '*'
-      }
-    });
-  }
-
   const isJkTarget = ['vg', 'jk', 'jiakuan'].includes(target);
   if (isJkTarget && cfg.jk !== 'yes') {
     return new Response('زنجیره اینترنت خانگی فعال نیست. در پنل مدیریت miliconfig گزینه «فعال‌سازی زنجیره اینترنت خانگی (jk)» را روشن کنید.', {
@@ -3298,11 +3204,7 @@ export async function handleSubscriptionResponse(request, userOrConfig, url = nu
     case 'stash':
     case 'meta':
     case 'clashmeta': {
-      // نودهای OpenVPN (پروفایل‌های زندهٔ VPNGate) فقط در خروجی Clash/Mihomo قابل استفاده‌اند.
-      // در حالت آی‌پی ثابت، OpenVPN اضافه نمی‌شود چون آدرس/کشور خروجی آن قابل پین نیست.
-      // MASQUE هم در ساب/ZIP مستقل /warp/masque ارائه می‌شود و در ساب اصلی نیست.
-      const ovpnNodes = cfg.ipMode === 'fixed' ? [] : await fetchOpenVpnNodes(cfg);
-      bodyContent = generateClashConfig(finalLinks, { ...cfg, ovpnNodes, masqueNodes: [] });
+      bodyContent = generateClashConfig(finalLinks, cfg);
       contentType = 'text/yaml; charset=utf-8';
       break;
     }

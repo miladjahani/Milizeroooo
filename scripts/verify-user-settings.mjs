@@ -1,7 +1,7 @@
 // ============================================================================
 // miliconfig v3.9 — تست تأثیر تنظیمات پنجرهٔ کاربر روی نودهای تولیدشده
 // اجرا: node scripts/verify-user-settings.mjs
-// شبکه قطع است؛ فقط ثبت‌نام WARP با پاسخ ساختگی انجام می‌شود.
+// شبکه قطع است؛ تولید نودها بدون تماس شبکه تست می‌شود.
 // ============================================================================
 
 import nodeCrypto from 'node:crypto';
@@ -9,37 +9,15 @@ if (!globalThis.crypto && nodeCrypto.webcrypto) {
   globalThis.crypto = nodeCrypto.webcrypto;
 }
 
-const WARP_JSON = {
-  id: 'device-test',
-  config: {
-    client_id: 'AAAA',
-    interface: { addresses: { v4: '172.16.0.2', v6: 'fd01::2' } },
-    peers: [{ public_key: 'bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=', endpoint: { host: 'engage.cloudflareclient.com:2408' } }]
-  }
-};
-
 const realFetch = globalThis.fetch;
-globalThis.fetch = async (url) => {
-  const target = String(url && url.url ? url.url : url);
-  if (target.startsWith('https://api.cloudflareclient.com/')) {
-    return {
-      ok: true,
-      status: 200,
-      json: async () => WARP_JSON,
-      text: async () => JSON.stringify(WARP_JSON),
-      headers: new Headers()
-    };
-  }
-  return {
-    ok: false,
-    status: 404,
-    json: async () => ({}),
-    text: async () => '',
-    headers: new Headers()
-  };
-};
-
-const { generateUserNodesList, parseOpenVpnList, buildOvpnVariant, resolveOvpnTuningPresets } = await import('../src/subscription/generator.js');
+globalThis.fetch = async () => ({
+  ok: false,
+  status: 404,
+  json: async () => ({}),
+  text: async () => '',
+  headers: new Headers()
+});
+const { generateUserNodesList } = await import('../src/subscription/generator.js');
 const { generateClashConfig, generateSingboxConfig } = await import('../src/subscription/converters.js');
 const { CONFIG_DEFAULTS, MAX_SUB_NODE_COUNT, normalizePlacementValue, resolveProxyIpValue } = await import('../src/config/defaults.js');
 
@@ -50,7 +28,6 @@ const base = {
   ev: 'yes', et: 'no', ex: 'no', es: 'no',
   ena: 'yes', epi: 'no', epd: 'no', egi: 'no', yxby: 'yes', pd: 'no',
   sb: 'no', yx: '', yxURL: '', p: '', s: '',
-  warp: 'no', warpPro: 'no', warpMl: 'no', warpMasque: 'no', ovpn: 'no',
   ipMode: 'country', ipRotation: 'off'
 };
 
@@ -261,8 +238,7 @@ check(
   const many = await build({
     ena: 'no', epi: 'yes', yxby: 'no', yx: manyAddresses,
     ev: 'yes', et: 'yes', ex: 'yes', es: 'yes',
-    ports: '443,2053,2083', httpPorts: '80,8080,8880', subNodeCount: 500,
-    warp: 'no', warpPro: 'no', warpMl: 'no', warpMasque: 'no', ovpn: 'no'
+    ports: '443,2053,2083', httpPorts: '80,8080,8880', subNodeCount: 500
   });
   check(
     'سقف سخت ۳۵۰ نود برای ساب‌های بزرگ',
@@ -329,76 +305,12 @@ check(
   check('حالت کشور ثابت (پیش‌فرض) دست‌نخورده', countryHosts.length > 0 && new Set(countryHosts).size >= 1);
 }
 
-// ۵) WARP
-{
-  const warp = await build({ warp: 'yes', warpMtu: '1240', warpDns: 'both', awgv: '3', warpObf: 'off' });
-  const wg = warp.filter(l => scheme(l) === 'wireguard');
-  check('WARP ساخته می‌شود', wg.length >= 1, `${wg.length} node`);
-  check('WARP MTU', wg.every(l => parseLink(l).searchParams.get('mtu') === '1240'));
-  check('WARP DNS', wg.every(l => parseLink(l).searchParams.get('dns') === '1.1.1.1,1.0.0.1'));
-  check('WARP نسخهٔ AmneziaWG', wg.every(l => parseLink(l).searchParams.get('awg') === '3'));
-
-  const obfAll = (await build({ warp: 'yes', warpObf: 'all' })).filter(l => scheme(l) === 'wireguard');
-  const obfOne = (await build({ warp: 'yes', warpObf: 'stealth' })).filter(l => scheme(l) === 'wireguard');
-  const obfOff = (await build({ warp: 'yes', warpObf: 'off' })).filter(l => scheme(l) === 'wireguard');
-  check('WARP پروفایل مبهم‌سازی', obfAll.length === obfOff.length + 4 && obfOne.length === obfOff.length + 1, `${obfOff.length}/${obfOne.length}/${obfAll.length}`);
-
-  const pro = (await build({ warp: 'no', warpPro: 'yes', warpObf: 'off' })).filter(l => scheme(l) === 'wireguard');
-  check('WARP PRO مستقل از WARP', pro.length === 1 && decodeURIComponent(String(pro[0]).split('#')[1]).includes('PRO'), decodeURIComponent(String(pro[0] || '').split('#')[1] || ''));
-
-  const warpOff = (await build({ warp: 'no', warpPro: 'no', warpMl: 'no' })).filter(l => scheme(l) === 'wireguard');
-  check('خاموش‌کردن کامل WARP', warpOff.length === 0);
-
-  const ml = (await build({ warp: 'no', warpMl: 'yes', warpCount: 3, warpObf: 'off', warpFamily: 'domain' })).filter(l => scheme(l) === 'wireguard');
-  check('WARP چندلوکیشن — تعداد', ml.length === 3, `${ml.length}`);
-  check('WARP چندلوکیشن — خانوادهٔ دامنه', ml.every(l => parseLink(l).hostname === 'engage.cloudflareclient.com'));
-
-  const mlV4 = (await build({ warp: 'no', warpMl: 'yes', warpCount: 2, warpObf: 'off', warpFamily: 'v4' })).filter(l => scheme(l) === 'wireguard');
-  const mlV6 = (await build({ warp: 'no', warpMl: 'yes', warpCount: 2, warpObf: 'off', warpFamily: 'v6' })).filter(l => scheme(l) === 'wireguard');
-  check('WARP چندلوکیشن — فقط IPv4', mlV4.length === 2 && mlV4.every(l => /^\d+\.\d+\.\d+\.\d+$/.test(parseLink(l).hostname)), mlV4.map(l => parseLink(l).hostname).join(','));
-  check('WARP چندلوکیشن — فقط IPv6', mlV6.length === 2 && mlV6.every(l => parseLink(l).hostname.includes(':')), mlV6.map(l => parseLink(l).hostname).join(','));
-}
-
 // ۵-ب) گزینه‌های سطح کلاینت (DoH / TCP / UDP) در خروجی Clash
 {
   const links = await build();
   const on = generateClashConfig(links, { doh: 'yes', tcp: 'yes', udp: 'yes', customDNS: 'https://1.1.1.1/dns-query' });
   const off = generateClashConfig(links, { doh: 'no', tcp: 'no', udp: 'no', customDNS: 'https://1.1.1.1/dns-query' });
   check('کلاینت: DoH / TCP / UDP', on.includes('tcp-concurrent: true') && off.includes('tcp-concurrent: false') && off.includes('udp: false') && on.includes('udp: true'));
-}
-
-// ۶) OpenVPN — پارس، فیلتر کشور/پروتکل، پروفایل‌های تنظیم
-{
-  const profile = [
-    'client',
-    'proto udp',
-    'remote 1.2.3.4 1194',
-    '<ca>',
-    'CA',
-    '</ca>',
-    ''
-  ].join('\n');
-  const b64 = Buffer.from(profile, 'utf8').toString('base64');
-  const cols = ['server01', '1.2.3.4', '1194', 'udp', 'DE', '', 'DE', '', '', '', '', '', '', '', b64];
-  const csv = cols.join(',');
-
-  const all = parseOpenVpnList(csv, { ovpn: 'yes', ovpnCount: 4 });
-  const udp = parseOpenVpnList(csv, { ovpn: 'yes', ovpnCount: 4, ovpnProto: 'udp' });
-  const tcp = parseOpenVpnList(csv, { ovpn: 'yes', ovpnCount: 4, ovpnProto: 'tcp' });
-  const wrongCountry = parseOpenVpnList(csv, { ovpn: 'yes', ovpnCount: 4, ovpnCountries: 'NL' });
-  check('OpenVPN پارس پروفایل', all.length === 1 && all[0].proto === 'udp');
-  check('OpenVPN فیلتر UDP/TCP', udp.length === 1 && tcp.length === 0);
-  check('OpenVPN فیلتر کشور', wrongCountry.length === 0);
-
-  const variants = [
-    { id: 'balanced', mtu: 1400, dns: '1.1.1.1' },
-    { id: 'mobile', mtu: 1240, dns: '1.0.0.1' }
-  ].map(preset => buildOvpnVariant(profile, { server: '1.2.3.4', port: 1194 }, preset, 'seed'));
-  check('OpenVPN پروفایل تنظیم', variants[0].includes('tun-mtu ') && variants[0] !== variants[1]);
-  check('OpenVPN انتخاب پروفایل تنظیم', resolveOvpnTuningPresets('mobile').length === 1 && resolveOvpnTuningPresets('mobile')[0].id === 'mobile' && resolveOvpnTuningPresets('all').length === 3);
-
-  const allTuning = resolveOvpnTuningPresets('all').map(preset => buildOvpnVariant(profile, { server: '1.2.3.4', port: 1194 }, preset, 'seed'));
-  check('OpenVPN هر سه پروفایل خروجی', allTuning.length === 3 && new Set(allTuning).size === 3);
 }
 
 const failed = results.filter(r => !r.pass);

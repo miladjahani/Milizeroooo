@@ -258,6 +258,19 @@ export function renderUserStatusPageHtml(user, nodes = [], originUrl = '') {
     .btn:hover { border-color: var(--line-strong); background: rgba(var(--neon-rgb), 0.07); }
     .btn.primary { border-color: rgba(var(--neon-rgb), 0.34); background: rgba(var(--neon-rgb), 0.1); color: var(--neon); }
     .btn .mi { width: 13px; height: 13px; }
+    .contact-card { display: grid; gap: 8px; padding: 12px; }
+    .contact-item {
+      display: flex; align-items: center; gap: 10px; min-width: 0;
+      padding: 9px 11px; border: 1px solid var(--line); border-radius: 12px;
+      background: var(--panel-2); color: var(--text); text-decoration: none;
+    }
+    .contact-item:hover { border-color: var(--line-strong); background: rgba(var(--neon-rgb), 0.07); }
+    .contact-ic { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 9px; background: rgba(var(--neon-rgb), 0.1); color: var(--neon); flex: none; }
+    .contact-ic .mi { width: 16px; height: 16px; }
+    .contact-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+    .contact-meta b { font-size: 0.8rem; }
+    .contact-meta span { color: var(--muted); font-size: 0.74rem; }
+    .contact-item > .mi:last-child { color: var(--muted-2); }
     .foot-card { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 11px 13px; }
     .foot-actions { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
     .foot-note { color: var(--muted-2); font-size: 0.64rem; }
@@ -333,6 +346,24 @@ export function renderUserStatusPageHtml(user, nodes = [], originUrl = '') {
           <a class="btn" href="${link.url}" target="_blank" rel="noopener">${icon('external')} باز کردن</a>
         </div>
       </article>`).join('')}
+    </section>
+
+    <div class="section-title">
+      <h2>${icon('telegram')} ارتباط با ما</h2>
+      <small>پشتیبانی و بروزرسانی</small>
+    </div>
+
+    <section class="card contact-card" aria-label="ارتباط تلگرام">
+      <a class="contact-item" href="https://t.me/miliconfig" target="_blank" rel="noopener">
+        <span class="contact-ic">${icon('telegram')}</span>
+        <span class="contact-meta"><b>کانال تلگرام</b><span class="mono" dir="ltr">@miliconfig</span></span>
+        ${icon('external')}
+      </a>
+      <a class="contact-item" href="https://t.me/miliconfigbbot" target="_blank" rel="noopener">
+        <span class="contact-ic">${icon('telegram')}</span>
+        <span class="contact-meta"><b>ربات تلگرام</b><span class="mono" dir="ltr">@miliconfigbbot</span></span>
+        ${icon('external')}
+      </a>
     </section>
 
     <footer class="card foot-card">

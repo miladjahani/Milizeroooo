@@ -47,7 +47,7 @@ const PANEL_I18N = {
     'panel.scanner': 'اسکنر زنده', 'panel.scannerSub': 'دریافت زنده پروکسی و آی‌پی ثابت (IPv4/IPv6) به تفکیک کشور',
     'panel.locations': 'چندلوکیشن', 'panel.locationsSub': 'ساب‌لینک به تفکیک کشور',
     'btn.reload': 'بروزرسانی', 'btn.createUser': 'ایجاد کاربر', 'btn.newUser': 'کاربر جدید',
-    'btn.save': 'ذخیره تنظیمات', 'btn.reset': 'بازنشانی پیش‌فرض', 'btn.copyMaster': 'کپی ساب‌لینک اصلی',
+    'btn.save': 'ذخیره تنظیمات', 'btn.reset': 'بازنشانی پیش‌فرض',
     'btn.scan': 'دریافت و تست', 'btn.password': 'تغییر رمز مدیر',
     'metric.users': 'کاربران فعال', 'metric.traffic': 'حجم مصرف‌شده',
     'metric.ips': 'آی‌پی‌های سالم', 'metric.protocols': 'پروتکل‌های فعال',
@@ -81,7 +81,7 @@ const PANEL_I18N = {
     'scan.proxy': 'پروکسی', 'scan.domain': 'دامنه', 'scan.idle': 'برای شروع، دریافت و تست را بزنید.',
     'scan.testing': 'در حال تست...', 'scan.none': 'موردی یافت نشد.',
     'toast.copied': 'در حافظه کپی شد', 'toast.linkCopied': 'لینک کپی شد',
-    'toast.masterCopied': 'ساب‌لینک اصلی کپی شد', 'toast.saveOk': 'تنظیمات ذخیره شد',
+    'toast.saveOk': 'تنظیمات ذخیره شد',
     'toast.saveErr': 'خطا در ذخیره تنظیمات', 'toast.network': 'خطای شبکه',
     'toast.testingNodes': 'در حال تست اتصال نودها...', 'toast.rotateConfirm': 'مسیر مدیریت عوض شود؟ مسیر قبلی دیگر کار نمی‌کند.'
   },
@@ -95,7 +95,7 @@ const PANEL_I18N = {
     'panel.scanner': 'Live scanner', 'panel.scannerSub': 'Live proxies and static IPs (IPv4/IPv6) by country',
     'panel.locations': 'Locations', 'panel.locationsSub': 'Country-specific subscriptions',
     'btn.reload': 'Refresh', 'btn.createUser': 'Create user', 'btn.newUser': 'New user',
-    'btn.save': 'Save settings', 'btn.reset': 'Reset defaults', 'btn.copyMaster': 'Copy master subscription',
+    'btn.save': 'Save settings', 'btn.reset': 'Reset defaults',
     'btn.scan': 'Fetch & test', 'btn.password': 'Change admin password',
     'metric.users': 'Active users', 'metric.traffic': 'Traffic used',
     'metric.ips': 'Healthy IPs', 'metric.protocols': 'Active protocols',
@@ -129,7 +129,7 @@ const PANEL_I18N = {
     'scan.proxy': 'Proxy', 'scan.domain': 'Domain', 'scan.idle': 'Press fetch & test to start.',
     'scan.testing': 'Testing...', 'scan.none': 'Nothing found.',
     'toast.copied': 'Copied', 'toast.linkCopied': 'Link copied',
-    'toast.masterCopied': 'Master subscription copied', 'toast.saveOk': 'Settings saved',
+    'toast.saveOk': 'Settings saved',
     'toast.saveErr': 'Failed to save settings', 'toast.network': 'Network error',
     'toast.testingNodes': 'Testing node connectivity...', 'toast.rotateConfirm': 'Rotate the admin path? The old path will stop working.'
   }
@@ -2192,7 +2192,6 @@ ${PWA_HEAD_TAGS}
   body.light-mode .loc-card [data-act="copy"] .mi { color: #2f8f2f; }
   body.light-mode .loc-card [data-act="country-proxy"] .mi { color: #1789c2; }
   body.light-mode .loc-card [data-act="country-ip"] .mi { color: #6b4fd6; }
-  /* اندپوینت اختصاصی WARP: آدرس طولانی نمایش داده نمی‌شود؛ فقط دکمه‌های کپی */
   .ep-card { grid-column: 1 / -1; flex-direction: column; align-items: stretch; gap: 10px; }
   .ep-card .toolbar { margin-top: 2px; }
 
@@ -3683,7 +3682,6 @@ ${PWA_HEAD_TAGS}
               <div class="toolbar" style="flex-direction: column; align-items: stretch;">
                 <button class="btn primary" type="button" data-act="open-create">${icon('plus')} <span data-i18n="btn.newUser">کاربر جدید</span></button>
                 <button class="btn" type="button" data-act="go-scan">${icon('radar')} <span data-i18n="nav.scanner">اسکنر</span></button>
-                <button class="btn" type="button" data-act="copy-master">${icon('copy')} <span data-i18n="btn.copyMaster">کپی سابلینک اصلی</span></button>
                 <button class="btn ghost" type="button" data-act="open-password">${icon('key')} <span data-i18n="btn.password">تغییر رمز مدیر</span></button>
                 <button class="btn ghost" type="button" data-act="copy-admin-path">${icon('copy')} کپی مسیر مدیریت</button>
                 <button class="btn ghost" type="button" data-act="rotate-path">${icon('refresh')} مسیر مدیریت جدید</button>
@@ -3710,7 +3708,7 @@ ${PWA_HEAD_TAGS}
             <button class="preset-orb-btn orb-pages-iran" type="button" data-act="quick-preset-user" data-preset="pages-iran" title="ساخت سریع کاربر: Pages.dev — xHTTP + ECH، فرگمنت Anti-DPI، خروجی هلند" aria-label="Pages ضد فیلتر">${icon('shield')}</button>
             <button class="preset-orb-btn orb-iran-heavy" type="button" data-act="quick-preset-user" data-preset="iran-heavy" title="ساخت سریع کاربر: مصرف سنگین — VLESS + Trojan، فرگمنت ایرانسل، خروجی ترکیه" aria-label="مصرف سنگین">${icon('lock')}</button>
             <button class="preset-orb-btn orb-multi" type="button" data-act="quick-preset-user" data-preset="multi-location" title="ساخت سریع کاربر: چندلوکیشن واقعی — خروجی هر نود از ProxyIP کشور خودش، VLESS + Trojan + SS" aria-label="چندلوکیشن واقعی">${icon('globe')}</button>
-            <button class="preset-orb-btn orb-intl" type="button" data-act="quick-preset-user" data-preset="international" title="ساخت سریع کاربر: بین‌المللی — بدون فرگمنت، WARP MASQUE، خروجی مستقیم" aria-label="بین‌المللی">${icon('signal')}</button>
+            <button class="preset-orb-btn orb-intl" type="button" data-act="quick-preset-user" data-preset="international" title="ساخت سریع کاربر: بین‌المللی — بدون فرگمنت، خروجی مستقیم" aria-label="بین‌المللی">${icon('signal')}</button>
             <button class="preset-orb-btn orb-clean" type="button" data-act="quick-preset-user" data-preset="nexus-clean" title="ساخت سریع کاربر: آی‌پی تمیز — خروجی آلمان، VLESS + Trojan" aria-label="آی‌پی تمیز">${icon('server')}</button>
             <button class="preset-orb-btn orb-tg-proxy" type="button" data-act="open-tg-proxy" title="مدیریت پروکسی تلگرام (وب‌پروکسی)" aria-label="پروکسی تلگرام">${icon('telegram')}</button>
           </div>
@@ -3916,7 +3914,7 @@ ${PWA_HEAD_TAGS}
       <div class="modal-body">
         <p class="help-lead">اگر تنظیمات را به‌هم ریختی و نمی‌دانی کدام گزینه را عوض کردی، این دکمه همه‌چیز را به حالت اولیهٔ کارخانه برمی‌گرداند.</p>
         <ul class="reset-list">
-          <li><b>چه چیزی ریست می‌شود:</b> تنظیمات کلی موتور (پروتکل‌ها، پورت‌ها، فرگمنت، DNS، WARP، مسیر خروج و...).</li>
+          <li><b>چه چیزی ریست می‌شود:</b> تنظیمات کلی موتور (پروتکل‌ها، پورت‌ها، فرگمنت، DNS، مسیر خروج و...).</li>
           <li><b>چه چیزی دست‌نخورده می‌ماند:</b> کاربران، شناسه‌ها، حجم مصرف‌شده، تاریخ انقضا، رمز مدیر، مسیر پنل و توکن بروزرسانی.</li>
           <li><b>بعدش چه می‌شود:</b> ساب‌لینک‌ها با تنظیمات پیش‌فرض از نو ساخته می‌شوند؛ کافی است در کلاینت «بروزرسانی ساب» بزنی.</li>
         </ul>
@@ -4126,7 +4124,7 @@ ${PWA_HEAD_TAGS}
         <button class="help-tab" type="button" role="tab" data-help-tab="config">ساخت کانفیگ</button>
         <button class="help-tab" type="button" role="tab" data-help-tab="users">کاربران</button>
         <button class="help-tab" type="button" role="tab" data-help-tab="scanner">اسکنر</button>
-        <button class="help-tab" type="button" role="tab" data-help-tab="warp">چندلوکیشن و WARP</button>
+        <button class="help-tab" type="button" role="tab" data-help-tab="warp">چندلوکیشن</button>
         <button class="help-tab" type="button" role="tab" data-help-tab="clients">اتصال کلاینت‌ها</button>
         <button class="help-tab" type="button" role="tab" data-help-tab="fix">عیب‌یابی</button>
       </div>
@@ -4146,11 +4144,11 @@ ${PWA_HEAD_TAGS}
               </ol>
             </div>
             <div class="help-card">
-              <h4>${icon('link')} ساب اصلی مدیر</h4>
+              <h4>${icon('link')} سابلینک هر کاربر</h4>
               <ul>
-                <li>دکمهٔ <b>کپی ساب اصلی</b> در داشبورد، ساب کامل پنل را کپی می‌کند.</li>
-                <li>این ساب تا <b>۳۵۰ نود</b> دارد: VLESS، Trojan، xHTTP، Shadowsocks، WARP و MASQUE.</li>
-                <li>برای تست موتور و مقایسهٔ سرعت‌ها بهترین مرجع همین ساب است.</li>
+                <li>سابلینک فقط برای کاربرانی ساخته می‌شود که خودت در پنل می‌سازی؛ پنل سابلینک عمومی و سابلینک مدیر ندارد.</li>
+                <li>روی کارت هر کاربر دکمهٔ <b>کپی ساب</b> را بزن؛ تا <b>۳۵۰ نود</b> از همان تنظیمات ساخته می‌شود.</li>
+                <li>برای تست موتور، یک کاربر تست بساز و ساب همان را در کلاینت بگذار.</li>
               </ul>
             </div>
             <div class="help-card">
@@ -4200,7 +4198,6 @@ ${PWA_HEAD_TAGS}
               <ul>
                 <li>فقط کشورهایی نمایش داده می‌شوند که <b>ProxyIP رسمی</b> دارند؛ لوکیشن نمایشی وجود ندارد.</li>
                 <li>لینک هر کارت با <b>کاربر انتخاب‌شده</b> ساخته می‌شود؛ برای همهٔ کشورها هم گزینهٔ MULTI وجود دارد.</li>
-                <li>WARP و OpenVPN در بخش جمع‌شدهٔ پایین همان تب هستند.</li>
               </ul>
             </div>
             <div class="help-card">
@@ -4339,45 +4336,20 @@ ${PWA_HEAD_TAGS}
           <div class="help-note"><b>تجربهٔ عملی:</b> اگر سرعت افت کرد، اول یک اسکن تازه بگیر و بعد ساب را بروزرسانی کن؛ معمولاً مشکل از آی‌پی اشباع‌شده است.</div>
         </section>
 
-        <!-- چندلوکیشن و WARP -->
+        <!-- چندلوکیشن -->
         <section class="help-pane" data-help-pane="warp">
-          <p class="help-lead">اینجا فقط کشورهایی را می‌بینی که خروجی واقعی همان کشور را دارند؛ ابزارهای WARP و OpenVPN در بخش جمع‌شدهٔ پایین قرار گرفته‌اند.</p>
+          <p class="help-lead">اینجا فقط کشورهایی را می‌بینی که خروجی واقعی همان کشور را دارند.</p>
           <div class="help-grid">
             <div class="help-card">
               <h4>${icon('globe')} ساب هر کشور</h4>
               <ul>
                 <li>هر کارت یک کشور واقعی است؛ دکمهٔ کپی، ساب همان کشور را برای <b>کاربر انتخاب‌شده</b> می‌دهد.</li>
-                <li>اگر «تنظیمات پیش‌فرض پنل» انتخاب شده باشد، لینک با مسیر مدیریت ساخته می‌شود.</li>
+                <li>لینک هر کارت همیشه برای <b>کاربر انتخاب‌شده</b> ساخته می‌شود؛ اول یک کاربر انتخاب کن.</li>
                 <li>گزینهٔ <b>MULTI</b> همهٔ کشورهای پشتیبانی‌شده را یک‌جا می‌دهد.</li>
-              </ul>
-            </div>
-            <div class="help-card">
-              <h4>${icon('warp')} خانوادهٔ WARP</h4>
-              <ul>
-                <li><b>WARP:</b> اتصال رایگان کلادفلر برای دسترسی به سرویس‌های عمومی.</li>
-                <li><b>WARP PRO:</b> با کلید لایسنس، پهنای باند و کیفیت بالاتر.</li>
-                <li><b>چندلوکیشن:</b> چند لبهٔ مختلف برای انتخاب دستی در کلاینت.</li>
-                <li><b>MASQUE:</b> نسخهٔ HTTP/3 روی CONNECT-IP؛ فقط Mihomo، Clash.Meta و کلاینت‌های سازگار sing-box آن را می‌فهمند.</li>
-              </ul>
-            </div>
-            <div class="help-card">
-              <h4>${icon('bolt')} امنزیا و پروفایل‌ها</h4>
-              <ul>
-                <li><b>AmneziaWG:</b> بسته‌های فریبنده برای عبور از DPI؛ نسخهٔ ۳ کامل‌ترین است.</li>
-                <li><b>پروفایل‌های تنظیم:</b> چند نسخه با MTU و DNS مختلف برای تست در اپراتور.</li>
-                <li>کلید و آی‌پی هر نود در پنل پنهان است؛ فقط دکمه‌های کپی و دانلود را ببین.</li>
-              </ul>
-            </div>
-            <div class="help-card">
-              <h4>${icon('zip')} اندپوینت WARP</h4>
-              <ul>
-                <li>یک آدرس برای همهٔ فرمت‌ها: <span class="help-kbd">/warp/شناسه</span></li>
-                <li>خودش از روی کلاینت تشخیص می‌دهد YAML، JSON یا base64 بدهد.</li>
-                <li>برای گرفتن همهٔ فایل‌ها با هم، دکمهٔ ZIP را بزن.</li>
+                <li>ترافیک هر نود از همان کشور خارج می‌شود؛ برای شلوغی کمتر، چند کارت را جدا امتحان کن.</li>
               </ul>
             </div>
           </div>
-          <div class="help-note"><b>نکته:</b> اگر WARP وصل نشد، اول فایل .conf را در اپلیکیشن رسمی تست کن؛ اگر آنجا هم وصل نشد، مشکل از شبکهٔ اپراتور است نه پنل.</div>
         </section>
 
         <!-- اتصال کلاینت‌ها -->
@@ -4578,12 +4550,6 @@ ${PWA_HEAD_TAGS}
     <option value="US"></option><option value="GB"></option><option value="TR"></option>
     <option value="JP"></option><option value="KR"></option><option value="SG"></option>
     <option value="FI"></option><option value="SE"></option><option value="AE"></option>
-  </datalist>
-  <datalist id="dlWarpEndpoint">
-    <option value="162.159.192.1:2408#DE"></option>
-    <option value="188.114.97.1:500#TR"></option>
-    <option value="[2606:4700:d0::a29f:c001]:2408#US"></option>
-    <option value="162.159.192.1:2408#DE,188.114.97.1:500#TR"></option>
   </datalist>
   <datalist id="dlDNS">
     <option value="https://223.5.5.5/dns-query"></option>
@@ -4797,7 +4763,6 @@ ${PWA_HEAD_TAGS}
         '<div class="user-tags">' + activeProtocols().map(function(p) { return '<span class="tag on">' + p + '</span>'; }).join('') +
           '<span class="tag" title="Placement کلودفلر">' + ICO.pin + ' ' + placementTag + '</span>' +
           (ucfg.sb === 'yes' ? '<span class="tag on" title="خروجی از آدرس واسط بیرون از ایران">' + ICO.sanctions + ' تحریم‌شکن · ' + (ucfg.proxyMode === 'multi_cmliu' ? 'مولتی‌لوکیشن' : ucfg.proxyMode === 'manual_proxyip' ? 'دستی' : 'هماهنگ') + '</span>' : '') +
-          (ucfg.awgv ? '<span class="tag" title="نسخهٔ امنزیا در نودهای WARP">' + ICO.warp + ' امنزیا ' + ucfg.awgv + '</span>' : '') +
         '</div>',
         '<div class="user-actions" style="margin-top:auto;">',
           '<button class="btn sm primary" type="button" data-act="copy" data-url="' + base + '">' + ICO.copy + ' ' + t('btn.copySub') + '</button>',
@@ -4824,7 +4789,7 @@ ${PWA_HEAD_TAGS}
     var targetSel = $('scanUser');
     if (targetSel) {
       var current = targetSel.value;
-      targetSel.innerHTML = '<option value="">تنظیمات پیش‌فرض پنل</option>' + users.map(function(u) {
+      targetSel.innerHTML = '<option value="">— انتخاب کاربر —</option>' + users.map(function(u) {
         return '<option value="' + escHtml(u.id) + '">' + escHtml(u.username || u.id) + '</option>';
       }).join('');
       targetSel.value = current && users.some(function(u) { return u.id === current; }) ? current : '';
@@ -4840,7 +4805,7 @@ ${PWA_HEAD_TAGS}
   }
 
   function locationToken() {
-    return userKey(selectedLocationUser()) || ADMIN_PATH;
+    return userKey(selectedLocationUser());
   }
 
   function hasOfficialProxyIp(code) {
@@ -4851,6 +4816,7 @@ ${PWA_HEAD_TAGS}
 
   function locCopyCountry(code) {
     var token = locationToken();
+    if (!token) { showToast('اول یک کاربر را از فهرست بالا انتخاب کن؛ سابلینک فقط برای کاربران ساخته می‌شود.', 'err'); return; }
     var item = code === 'MULTI' ? null : (INITIAL_DATA.countrySources || {})[code];
     var label = item && item.name ? item.name : 'همه لوکیشن‌ها';
     copyText(origin() + '/sub/' + encodeURIComponent(token) + '?country=' + encodeURIComponent(code), 'ساب ' + label + ' کپی شد');
@@ -4871,9 +4837,6 @@ ${PWA_HEAD_TAGS}
       locUser.value = current && (state.users || []).some(function(u) { return u.id === current; }) ? current : '';
     }
 
-    var token = locationToken();
-    var base = origin() + '/sub/' + encodeURIComponent(token);
-    var ep = origin() + '/warp/' + encodeURIComponent(token);
     var countries = INITIAL_DATA.countrySources || {};
     var vipList = INITIAL_DATA.vipCountries || [];
 
@@ -4901,27 +4864,6 @@ ${PWA_HEAD_TAGS}
         '<div class="loc-acts"><button class="loc-act c-copy" type="button" data-act="loc-copy-country" data-code="' + escHtml(code) + '" title="کپی ساب ' + escHtml(item.name) + '" aria-label="کپی ساب ' + escHtml(item.name) + '">' + ICO.copy + '</button></div></div>';
     });
 
-    // ابزارهای تکمیلی داخل یک بخش جمع‌شده می‌مانند تا صفحهٔ لوکیشن‌ها فقط
-    // کشورها را نشان دهد و شلوغ نشود.
-    html += '<details class="loc-tools"><summary>' + ICO.warp + ' ابزارهای WARP و OpenVPN <span class="chev">' + ICO.chevron + '</span></summary><div class="loc-tools-body">' +
-      '<div class="loc-tool"><div><div class="loc-name">WARP / WARP PRO</div><div class="loc-meta">AmneziaWG + WireGuard · Clash · sing-box</div></div><div class="toolbar">' +
-      '<a class="btn sm" href="' + origin() + '/warp/' + encodeURIComponent(token) + '?format=zip" download>' + ICO.zip + ' ZIP</a>' +
-      '<a class="btn sm ghost" href="' + origin() + '/warp/' + encodeURIComponent(token) + '?format=conf" download>WARP.conf</a>' +
-      '<a class="btn sm ghost" href="' + origin() + '/warp/' + encodeURIComponent(token) + '?format=links" download>links.txt</a>' +
-      '<a class="btn sm ghost" href="' + origin() + '/warp/masque/' + encodeURIComponent(token) + '?format=zip" download>' + ICO.zip + ' MASQUE</a>' +
-      '</div></div>' +
-      '<div class="loc-tool"><div><div class="loc-name">اندپوینت اختصاصی WARP</div><div class="loc-meta">Clash · sing-box · WireGuard · Shadowrocket</div></div><div class="toolbar">' +
-      '<button class="btn sm primary" type="button" data-act="copy" data-url="' + ep + '?format=clash">' + ICO.copy + ' Clash</button>' +
-      '<button class="btn sm ghost" type="button" data-act="copy" data-url="' + ep + '?format=singbox">' + ICO.copy + ' sing-box</button>' +
-      '<button class="btn sm ghost" type="button" data-act="copy" data-url="' + ep + '?format=conf">' + ICO.copy + ' WireGuard</button>' +
-      '<button class="btn sm ghost" type="button" data-act="copy" data-url="' + ep + '?format=base64">' + ICO.copy + ' base64</button>' +
-      '<a class="btn sm ghost" href="' + ep + '?format=zip" download="miliconfig-warp.zip">' + ICO.zip + ' ZIP</a>' +
-      '</div></div>' +
-      '<div class="loc-tool"><div><div class="loc-name">OpenVPN</div><div class="loc-meta">.ovpn · 3 پروفایل تنظیم · ZIP</div></div><div class="toolbar">' +
-      '<a class="btn sm" href="' + base + '?target=ovpn&format=zip" download>' + ICO.zip + ' ZIP</a>' +
-      '<a class="btn sm ghost" href="' + base + '?target=ovpn" download>.ovpn</a>' +
-      '</div></div>' +
-      '</div></details>';
 
     grid.innerHTML = html;
     enhanceCustomSelects();
@@ -4972,6 +4914,7 @@ ${PWA_HEAD_TAGS}
       return;
     }
     var token = locationToken();
+    if (!token) { showToast('اول یک کاربر را از فهرست بالا انتخاب کن؛ سابلینک فقط برای کاربران ساخته می‌شود.', 'err'); return; }
     copyText(origin() + '/sub/' + encodeURIComponent(token) + '?country=' + code, 'ساب منطقهٔ ' + code + ' کپی شد');
   }
 
@@ -5632,7 +5575,6 @@ ${PWA_HEAD_TAGS}
     var ports = String(c.ports || '').split(/[,\\s]+/).filter(Boolean).map(Number).filter(function(p) { return p >= 1 && p <= 65535; });
     if (ports.length < 3) out.push('لیست پورت‌های TLS کمتر از ۳ مورد است؛ پنل خودکار تکمیل می‌کند.');
     if (c.ipRotation && c.ipRotation !== 'off' && !String(c.yx || '').trim()) out.push('چرخش آی‌پی فعال است اما فهرست آدرس‌های دستی خالی است.');
-    if (c.warpPro === 'yes' && !String(c.warpLicense || '').trim()) out.push('WARP پلاس روشن است اما لایسنس آن وارد نشده؛ نود با برچسب «بدون لایسنس» ساخته می‌شود.');
     return out;
   }
   // ------------------------------------------------------------------
@@ -5684,7 +5626,7 @@ ${PWA_HEAD_TAGS}
       fields: [
         { key: 'sourceEngine', section: 'منابع', label: 'موتور منابع آی‌پی', type: 'select', def: 'cfnew', options: [['cfnew', 'منابع ابری — دامنه‌ها و آی‌پی‌های لبه'], ['nexus', 'موتور پیشرفته — آی‌پی تمیز و ProxyIP کشوری']], hint: 'دکمه‌های آماده و لیست پیش‌فرض نودها از موتور انتخابی می‌آیند؛ yx و p همچنان ورودی دستی مستقل هستند.' },
         { key: 'placement', section: 'منطقه', label: 'منطقهٔ خروجی — Cloudflare Placement', type: 'select', def: 'auto', options: 'placementRegions', hint: 'کشور خروجی با ProxyIP همان کشور اعمال می‌شود؛ انتخاب یک کشور باعث می‌شود همهٔ نودها از همان کشور خارج شوند. «خودکار» از request.cf.colo استفاده می‌کند. <span class="field-hint"><button class="btn sm" type="button" data-act="apply-cf-placement">' + ICO.pin + ' اعمال روی Cloudflare</button> <span id="cfPlacementStatus" style="margin-right:8px"></span></span>' },
-        { key: 'ipMode', section: 'آی‌پی نود در کلاینت', label: 'حالت آی‌پی', type: 'select', def: 'country', options: [['country', 'کشور ثابت (آدرس‌ها از استخر تازه می‌شوند)'], ['fixed', 'آی‌پی ثابت (یک آدرس برای همهٔ نودها)']], hint: 'در حالت «آی‌پی ثابت»، با هر پینگ یا بروزرسانی ساب، آدرس و کشور خروجی نود عوض نمی‌شود؛ برای تضمین این ثبات، نودهای WARP در این حالت ساخته نمی‌شوند.' },
+        { key: 'ipMode', section: 'آی‌پی نود در کلاینت', label: 'حالت آی‌پی', type: 'select', def: 'country', options: [['country', 'کشور ثابت (آدرس‌ها از استخر تازه می‌شوند)'], ['fixed', 'آی‌پی ثابت (یک آدرس برای همهٔ نودها)']], hint: 'در حالت «آی‌پی ثابت»، با هر پینگ یا بروزرسانی ساب، آدرس و کشور خروجی نود عوض نمی‌شود' },
         { key: 'ipPinned', section: 'آی‌پی نود در کلاینت', label: 'آی‌پی ثابت دلخواه', type: 'text', def: '', ph: '104.16.0.1 یا 104.16.0.1:443 — خالی = انتخاب پایدار خودکار', hint: 'فقط در حالت «آی‌پی ثابت» استفاده می‌شود؛ خالی بماند، پنل خودش یک آدرس پایدار انتخاب می‌کند.' },
         { key: 'yx', section: 'آدرس‌های دستی', label: 'آدرس‌های دستی', type: 'textarea', rows: 4, wide: true, def: '', pool: true, ph: ['104.16.0.1:443#آلمان', '104.17.0.1:2053', '1.2.3.4', '[2606:4700::1]:443#آمریکا'].join(String.fromCharCode(10)), hint: 'هر آدرس در یک خط؛ هر قالبی که بخواهید قابل قبول است: <code>آی‌پی</code> · <code>آی‌پی:پورت</code> · <code>آی‌پی:پورت#نام</code> · <code>[آی‌پی نسخهٔ ۶]:پورت#نام</code> · <code>دامنه:پورت</code> — جدا کردن با کاما هم کار می‌کند.' },
         { key: 'yxURL', section: 'آدرس‌های دستی', label: 'منبع آنلاین آدرس‌ها', type: 'text', wide: true, def: '', list: 'dlYxUrl', ph: 'https://... (چند نشانی را با کاما جدا کنید)' },
@@ -5712,32 +5654,6 @@ ${PWA_HEAD_TAGS}
         { key: 'pd', section: 'دامنهٔ پنل', label: 'نود با دامنهٔ پنل', type: 'switch', def: 'no' },
         { key: 'pdCount', section: 'دامنهٔ پنل', label: 'تعداد نود دامنهٔ پنل', type: 'number', def: 2, min: 0, max: 20 },
         { key: 'sniHosts', section: 'دامنهٔ پنل', label: 'دامنه‌های SNI و Host', type: 'text', def: '', hint: 'کاما بین دامنه‌ها؛ هر دامنه باید به همین ورکر وصل باشد. نودها به ترتیب بین این دامنه‌ها می‌چرخند (خالی = فقط دامنهٔ همین ورکر).' }
-      ]
-    },
-    {
-      id: 'extras',
-      title: 'افزونه‌ها',
-      icon: 'warp',
-      fields: [
-        { key: 'warp', section: 'WARP', label: 'WARP', type: 'switch', def: 'no' },
-        { key: 'awgv', section: 'WARP', label: 'نسخهٔ امنزیا (AmneziaWG)', hint: 'نسخهٔ ۳ = بسته‌های امضایی I1..I3 و تنظیمات زمانی', type: 'select', def: '3', options: [['3', 'نسخهٔ ۳ (پیشنهادی)'], ['2', 'نسخهٔ ۲'], ['1', 'نسخهٔ ۱ — فقط بسته‌های Junk']] },
-        { key: 'warpPro', section: 'WARP', label: 'WARP پلاس', type: 'switch', def: 'no' },
-        { key: 'warpMl', section: 'WARP', label: 'WARP چندلوکیشن', type: 'switch', def: 'no' },
-        { key: 'warpCount', section: 'WARP', label: 'تعداد WARP', type: 'number', def: 8, min: 1, max: 30 },
-        { key: 'warpMasque', section: 'WARP', label: 'WARP MASQUE (HTTP/3)', type: 'switch', def: 'no' },
-        { key: 'warpMasqueCount', section: 'WARP', label: 'تعداد MASQUE', type: 'number', def: 3, min: 1, max: 6 },
-        { key: 'warpLicense', section: 'WARP', label: 'لایسنس WARP پلاس', type: 'text', def: '' },
-        { key: 'warpEndpoint', section: 'WARP', label: 'نقاط پایانی WARP', type: 'text', def: '', list: 'dlWarpEndpoint', hint: 'خالی = نقاط پایانی رسمی کلادفلر. هر مورد: <code>ip:port#برچسب</code>' },
-        { key: 'warpMtu', section: 'پروفایل WARP', label: 'MTU وایرگارد', type: 'select', def: 'auto', options: [['auto', 'خودکار (پیش‌فرض کلاینت)'], ['1280', '۱۲۸۰ — متعادل'], ['1240', '۱۲۴۰ — موبایل'], ['1180', '۱۱۸۰ — ضد DPI شدید'], ['1380', '۱۳۸۰ — سرعت بالا']], hint: 'روی همهٔ نودهای WARP اعمال می‌شود.' },
-        { key: 'warpDns', section: 'پروفایل WARP', label: 'DNS نودهای WARP', type: 'select', def: 'auto', options: [['auto', 'پیش‌فرض ثبت‌نام'], ['cloudflare', 'Cloudflare 1.1.1.1'], ['cloudflare-alt', 'Cloudflare 1.0.0.1'], ['both', 'هر دو (1.1.1.1 + 1.0.0.1)'], ['google', 'Google 8.8.8.8']] },
-        { key: 'warpObf', section: 'پروفایل WARP', label: 'پروفایل مبهم‌سازی (AmneziaWG)', type: 'select', def: 'all', options: [['all', 'همهٔ پروفایل‌ها (LITE/BALANCED/AGGRESSIVE/STEALTH)'], ['off', 'بدون نسخهٔ اضافی مبهم‌سازی'], ['lite', 'فقط LITE'], ['balanced', 'فقط BALANCED'], ['aggressive', 'فقط AGGRESSIVE'], ['stealth', 'فقط STEALTH']], hint: 'پروفایل انتخابی، تعداد و نوع نودهای OBF را تعیین می‌کند.' },
-        { key: 'warpFamily', section: 'پروفایل WARP', label: 'خانوادهٔ اندپوینت چندلوکیشن', type: 'select', def: 'auto', options: [['auto', 'خودکار (ترکیب IPv4 + IPv6)'], ['v4', 'فقط IPv4'], ['v6', 'فقط IPv6'], ['domain', 'فقط دامنه (dual-stack)']], hint: 'در حالت خودکار، هر سه نود از خانواده‌های مختلف ساخته می‌شود.' },
-        { key: 'ovpn', section: 'OpenVPN', label: 'OpenVPN', type: 'switch', def: 'no' },
-        { key: 'ovpnCount', section: 'OpenVPN', label: 'تعداد OpenVPN', type: 'number', def: 4, min: 0, max: 24 },
-        { key: 'ovpnCountries', section: 'OpenVPN', label: 'کشورهای OpenVPN', type: 'text', def: '', list: 'dlCountries' },
-        { key: 'ovpnProto', section: 'OpenVPN', label: 'پروتکل OpenVPN', type: 'select', def: 'auto', options: [['auto', 'خودکار (هر دو)'], ['udp', 'فقط UDP'], ['tcp', 'فقط TCP']], hint: 'پروفایل‌های ناسازگار از ساب حذف می‌شوند.' },
-        { key: 'ovpnTuning', section: 'OpenVPN', label: 'پروفایل تنظیم خروجی', type: 'select', def: 'all', options: [['all', 'هر سه پروفایل (balanced / mtu-safe / mobile)'], ['balanced', 'فقط balanced'], ['mtu-safe', 'فقط mtu-safe'], ['mobile', 'فقط mobile']], hint: 'در دانلود ZIP، هر سرور با همین پروفایل(ها) ساخته می‌شود.' },
-        { key: 'ovpnSource', section: 'OpenVPN', label: 'منبع OpenVPN', type: 'text', def: '', ph: 'https://... (کاما برای چند منبع)' }
       ]
     }
   ];
@@ -6074,7 +5990,7 @@ ${PWA_HEAD_TAGS}
     if (body) body.scrollTop = 0;
   }
 
-  // خلاصهٔ زندهٔ پنجرهٔ کاربر: وضعیت پروتکل‌ها/آی‌پی/فرگمنت/WARP/OpenVPN را
+  // خلاصهٔ زندهٔ پنجرهٔ کاربر: وضعیت پروتکل‌ها/آی‌پی/فرگمنت/مسیر خروج را
   // روی سربرگ فرم نشان می‌دهد تا معلوم باشد هر تنظیم در خروجی چه می‌کند.
   function updateFormSummary() {
     var box = $('userFormSummary');
@@ -6105,9 +6021,6 @@ ${PWA_HEAD_TAGS}
     parts.push(chip('فرگمنت <b>' + (cfg.frag === 'yes' && cfg.fragmentPreset !== 'off' ? 'روشن' : 'خاموش') + '</b>', cfg.frag === 'yes' && cfg.fragmentPreset !== 'off' ? 'on' : ''));
     var proxyText = cfg.proxyMode === 'multi_cmliu' ? 'مولتی‌لوکیشن' : cfg.proxyMode === 'manual_proxyip' ? 'دستی' : 'هماهنگ با Placement';
     parts.push(chip('تحریم‌شکن <b>' + (cfg.sb === 'yes' ? 'روشن · ' + proxyText : 'خاموش') + '</b>', cfg.sb === 'yes' ? 'on' : ''));
-    var warpOn = cfg.warp === 'yes' || cfg.warpPro === 'yes' || cfg.warpMl === 'yes' || cfg.warpMasque === 'yes';
-    if (warpOn) parts.push(chip('WARP <b>' + (parseInt(cfg.warpCount, 10) || 0) + '</b>', 'on'));
-    if (cfg.ovpn === 'yes') parts.push(chip('OpenVPN <b>' + (parseInt(cfg.ovpnCount, 10) || 0) + '</b>', 'on'));
     box.innerHTML = parts.join('');
   }
 
@@ -7416,8 +7329,6 @@ ${PWA_HEAD_TAGS}
       });
   }
 
-  function masterSub() { return origin() + '/sub/' + (ADMIN_PATH || ''); }
-
   document.addEventListener('click', function(event) {
     var tab = event.target.closest('[data-tab]');
     if (tab) {
@@ -7448,7 +7359,6 @@ ${PWA_HEAD_TAGS}
 
     if (act === 'copy') { copyText(el.getAttribute('data-url') || '', 'لینک کپی شد'); }
     else if (act === 'loc-copy-country') { locCopyCountry(el.getAttribute('data-code')); }
-    else if (act === 'copy-master') { copyText(masterSub(), 'سابلینک اصلی کپی شد'); }
     else if (act === 'open-create') { openUserForm(null); }
     else if (act === 'quick-preset-user') { quickCreatePresetUser(el.getAttribute('data-preset'), el); }
     else if (act === 'edit-user') { editUser(el.getAttribute('data-id')); }
@@ -7596,7 +7506,7 @@ ${PWA_HEAD_TAGS}
     setAllPortChips(key, btn.hasAttribute('data-port-all'));
   });
 
-  // همهٔ لینک‌های دانلود مستقیم (WARP / OpenVPN / ZIP) از همان مسیر مطمئن
+  // همهٔ لینک‌های دانلود مستقیم (ZIP) از همان مسیر مطمئن
   // عبور می‌کنند تا خطای ۴۰۳/۵۰۳ به‌جای فایل خراب، به‌صورت پیام دیده شود.
   document.addEventListener('click', function(event) {
     var link = event.target && event.target.closest ? event.target.closest('a[download][href]') : null;

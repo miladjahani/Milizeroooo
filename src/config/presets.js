@@ -1,6 +1,6 @@
 // ============================================================================
 // miliconfig v3.2 - پریست‌های ساخت سریع کاربر
-// هر پریست تنظیمات موتور مخصوص خودش را دارد (پروتکل، فرگمنت، خروجی، WARP و...)
+// هر پریست تنظیمات موتور مخصوص خودش را دارد (پروتکل، فرگمنت، خروجی و...)
 // و کشورهای استخر آی‌پی خودش را برای دکمه‌های گرد ساخت سریع اعلام می‌کند.
 // ============================================================================
 
@@ -288,7 +288,7 @@ export const USER_PRESETS = {
     id: 'international',
     title: 'بین‌المللی — بدون فرگمنت',
     subtitle: 'اینترنت بدون محدودیت · سرعت حداکثری',
-    badges: ['بدون فرگمنت', 'WARP MASQUE', 'خروجی مستقیم'],
+    badges: ['بدون فرگمنت', 'خروجی مستقیم'],
     recommended: false,
     nodeScope: 'all',
     subNodeCount: 0,
@@ -321,8 +321,6 @@ export const USER_PRESETS = {
       proxyMode: 'manual_proxyip',
       proxyRegion: 'IAD',
       ipRotation: 'off',
-      warpMasque: 'yes',
-      warpMasqueCount: '2',
       tcp: 'yes',
       udp: 'yes'
     }
@@ -368,9 +366,6 @@ export const USER_PRESETS = {
       proxyRegion: 'DE',
       proxyMultiRegions: 'DE,NL,UK,FR,FI,SE,CH,SG,JP,KR,HK,IAD',
       ipRotation: 'off',
-      warp: 'no',
-      warpMl: 'no',
-      warpCount: '0',
       tcp: 'yes',
       udp: 'yes'
     }

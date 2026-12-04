@@ -30,7 +30,6 @@ const MODULE_ORDER = [
   'src/db/d1.js',
   'src/subscription/converters.js',
   'src/subscription/generator.js',
-  'src/subscription/masqueBundle.js',
   'src/telegram/webProxy.js',
   'src/core/runtime.js',
   'src/api/handlers.js',

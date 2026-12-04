@@ -336,7 +336,15 @@ async function runTests() {
     const adminHtml = await adminResp.text();
     assert.ok(adminHtml.includes('StudioDocs'), 'صفحهٔ ورود مسیر مدیریت باید شامل برند باشد');
     assert.ok(/var DIRECT_GATE = true/.test(adminHtml), 'مسیر مدیریت مستقیم مودال ورود را باز می‌کند');
-    console.log('  ✓ تست ۲ (پنل مدیریت OS و ساخت خودکار جداول D1): موفق');
+    // سابلینک فقط برای کاربران ساخته‌شده است؛ مسیر مدیریت هیچ ساب/وضعیتی ندارد
+    const adminSubResp = await worker.fetch(new Request(`https://mili.example.com/sub/${adminUuid}`), d1Env, {});
+    assert.strictEqual(adminSubResp.status, 403, 'مسیر مدیریت نباید سابلینک بدهد');
+    const adminStatusResp = await worker.fetch(new Request(`https://mili.example.com/status/${adminUuid}`), d1Env, {});
+    assert.strictEqual(adminStatusResp.status, 404, 'مسیر مدیریت نباید صفحهٔ وضعیت بدهد');
+    const adminViewStatusResp = await worker.fetch(new Request(`https://mili.example.com/${adminUuid}?view=status`), d1Env, {});
+    const adminViewStatusHtml = await adminViewStatusResp.text();
+    assert.ok(!adminViewStatusHtml.includes('SUBSCRIPTION STATUS'), 'view=status مدیر نباید صفحهٔ وضعیت کاربر بسازد');
+    console.log('  ✓ تست ۲ (پنل مدیریت OS و ساخت خودکار جداول D1، بدون سابلینک مدیر): موفق');
 
     // تست ۳: سیستم رمز عبور مدیر، محافظت از مسیرهای ادمین و جلوگیری از حملات Brute-Force
     const setupPwdResp = await worker.fetch(
@@ -519,6 +527,7 @@ async function runTests() {
     );
     const statusHtml = await statusPageResp.text();
     assert.strictEqual(statusHtml.includes('<script>alert(1)</script>'), false, 'تگ اسکریپت در نام کاربری باید Escape شود تا XSS رخ ندهد');
+    assert.ok(statusHtml.includes('@miliconfigbbot') && statusHtml.includes('@miliconfig'), 'صفحهٔ وضعیت باید کانال و ربات تلگرام را زیر سابلینک‌ها نشان دهد');
 
     const customTlsPorts = '2053,2087,2096';
     const customHttpPorts = '8080,2052,2095';
