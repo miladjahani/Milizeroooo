@@ -5723,7 +5723,7 @@ ${PWA_HEAD_TAGS}
       if (!item) return;
       // خطوط پروکسی دارای scheme (socks5://…, http://…) دست‌نخورده ذخیره می‌شوند؛
       // قبلاً scheme حذف می‌شد و پروکسی به‌عنوان آدرس نود ذخیره می‌شد.
-      if (/^(socks5h?|socks4a?|socks|https?):\/\//i.test(item)) {
+      if (/^(socks5h?|socks4a?|socks|https?):[/]{2}/i.test(item)) {
         if (!seen[item]) { seen[item] = 1; out.push(item); }
         return;
       }
@@ -5738,7 +5738,7 @@ ${PWA_HEAD_TAGS}
         item = item.slice(0, hash).trim();
       }
       // رنج IPv4 و CIDR باید کامل بمانند تا در سرور گسترش یابند
-      var rangeMatch = item.match(/^([0-9]{1,3}(?:\.[0-9]{1,3}){3}\/[0-9]{1,2}|[0-9]{1,3}(?:\.[0-9]{1,3}){3}-[0-9]{1,3}(?:\.[0-9]{1,3}){3})$/);
+      var rangeMatch = item.match(new RegExp('^([0-9]{1,3}(?:[.][0-9]{1,3}){3}[/][0-9]{1,2}|[0-9]{1,3}(?:[.][0-9]{1,3}){3}-[0-9]{1,3}(?:[.][0-9]{1,3}){3})$'));
       if (rangeMatch) {
         var rangeKey = rangeMatch[1];
         if (!seen[rangeKey]) {

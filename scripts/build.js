@@ -111,6 +111,26 @@ async function buildAll() {
     chunks.push(`// --- MODULE: ${relPath} ---\n${cleaned}\n`);
   }
 
+  // گارد: اسکریپت‌های درون‌خطی پنل مدیریت باید از نظر نحوی معتبر باشند؛
+  // یک بک‌اسلش گم‌شده در template literal کل پنل را با SyntaxError سفید می‌کند.
+  {
+    const acornMod = await import('acorn');
+    const acorn = acornMod.default || acornMod;
+    const { renderAdminDashboardHtml } = await import('../src/ui/adminHtml.js');
+    const renderedHtml = renderAdminDashboardHtml({});
+    const scriptRe = /<script\b[^>]*>([\s\S]*?)<\/script>/gi;
+    let match;
+    let index = 0;
+    while ((match = scriptRe.exec(renderedHtml))) {
+      index += 1;
+      try {
+        acorn.parse(match[1], { ecmaVersion: 'latest' });
+      } catch (err) {
+        throw new Error(`اسکریپت درون‌خطی پنل (#${index}) نامعتبر است: ${err.message}`);
+      }
+    }
+  }
+
   const rawBundle = chunks.join('\n');
 
   const distDir = path.join(ROOT_DIR, 'dist');

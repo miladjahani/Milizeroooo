@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert';
+import * as acorn from 'acorn';
 import nodeCrypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { CF_PORT_CHOICES, MAX_SUB_NODE_COUNT, VERSION } from '../src/config/defaults.js';
@@ -732,6 +733,17 @@ async function runTests() {
 
     const authedAdminResp = await worker.fetch(new Request(`https://mili.pages.dev/${adminUuid}`, { headers: { Cookie: sessionCookie } }), d1Env, {});
     const authedAdminHtml = await authedAdminResp.text();
+    // همهٔ اسکریپت‌های درون‌خطی پنل باید از نظر نحوی معتبر باشند؛ وگرنه
+    // مرورگر با SyntaxError کل پنل را سفید می‌کند (مثل نسخهٔ ۳.۱۹.۰).
+    const adminInlineScripts = [...authedAdminHtml.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
+    assert.ok(adminInlineScripts.length > 0, 'پنل مدیریت باید اسکریپت درون‌خطی داشته باشد');
+    adminInlineScripts.forEach((m, i) => {
+      try {
+        acorn.parse(m[1], { ecmaVersion: 'latest' });
+      } catch (err) {
+        assert.fail(`اسکریپت درون‌خطی پنل #${i + 1} نامعتبر است: ${err.message}`);
+      }
+    });
     assert.ok(
       authedAdminHtml.includes('data-skin="zedsecure"') &&
       authedAdminHtml.includes('data-skin="aurora"') &&
