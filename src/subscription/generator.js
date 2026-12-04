@@ -61,6 +61,8 @@ import {
   parseAddressAndPort
 } from '../core/utils.js';
 import { NEXUS_COUNTRY_PROXY_BASE, NEXUS_IPV4_SOURCES } from '../config/sources.js';
+import { IPV6_POOL, IP_POOL } from '../config/ipPool.js';
+import { DOMAIN_POOL } from '../config/domainPool.js';
 import { verifyCountryProxies } from '../core/proxyGeo.js';
 import { loadGlobalConfig } from '../db/d1.js';
 import { getEdgePool, pickFromPool } from '../core/edgePool.js';
@@ -351,6 +353,62 @@ function interleaveAddresses(ipNodes = [], domainNodes = []) {
   return out;
 }
 
+// حداقل‌سازی پوشش آدرس: برای هر آدرس (و هر مقصد کشور/Placement) فقط یک نود
+// نگه می‌داریم؛ نسخهٔ‌های تکراری یک آدرس با پورت/پروتکل متفاوت حذف می‌شوند تا
+// با کمترین تعداد نود، همهٔ آدرس‌ها در ساب حاضر باشند.
+function minimizeAddressEntries(entries = [], enabledProtos = []) {
+  const groups = new Map();
+  // یک نسخهٔ ترجیحی درون هر پروتکل: TLS و پورت ۴۴۳ و نود مستقیم پایدارترند.
+  const scoreOf = (entry) => {
+    const m = entry?.meta || {};
+    let score = 0;
+    if (!m.proxy) score += 20;
+    if (m.tls) score += 6;
+    const portMatch = String(entry?.link || '').match(/@(?:\[[^\]]+\]|[^:/?#]+):(\d+)/);
+    if (portMatch && portMatch[1] === '443') score += 3;
+    return score;
+  };
+  entries.forEach((entry, idx) => {
+    const m = entry?.meta || {};
+    const host = String(m.host || '').toLowerCase();
+    if (!host) return;
+    const key = [host, m.proxyCode || '', m.placementColo || '', m.cc || '', m.proxy ? 'p' : 'd'].join('|');
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push({ entry, idx });
+  });
+  const protos = [...new Set(enabledProtos.filter(Boolean))];
+  const picked = [];
+  let protoCursor = 0;
+  for (const list of groups.values()) {
+    // پروتکل بین آدرس‌ها گردشی عوض می‌شود تا همهٔ پروتکل‌های فعال بدون
+    // افزودن نود اضافی در ساب حاضر بمانند (یک نود برای هر آدرس).
+    const target = protos.length ? protos[protoCursor % protos.length] : '';
+    protoCursor++;
+    const preferred = target ? list.filter(item => item.entry?.meta?.proto === target) : [];
+    const pool = preferred.length ? preferred : list;
+    pool.sort((a, b) => scoreOf(b.entry) - scoreOf(a.entry) || a.idx - b.idx);
+    picked.push(pool[0]);
+  }
+  return picked.sort((a, b) => a.idx - b.idx).map(item => item.entry);
+}
+
+// اگر کاربر/سازنده تعداد نود مشخصی بخواهد (بزرگ‌تر از پوشش حداقلی)، با
+// اضافه‌کردن نسخه‌های دیگر همان آدرس‌ها (پورت دوم به بعد) به همان تعداد می‌رسیم
+// بدون آن‌که آدرسی از ساب حذف شود. حالت خودکار همیشه حداقلی می‌ماند.
+function expandEntriesToCount(minimal = [], all = [], target = 0) {
+  if (!Array.isArray(minimal) || !Array.isArray(all)) return minimal;
+  if (!Number.isFinite(target) || target <= minimal.length) return minimal;
+  const seen = new Set(minimal.map(item => item?.link).filter(Boolean));
+  const extra = [];
+  for (const entry of all) {
+    if (!entry || !entry.link || seen.has(entry.link)) continue;
+    seen.add(entry.link);
+    extra.push(entry);
+    if (minimal.length + extra.length >= target) break;
+  }
+  return extra.length ? [...minimal, ...extra] : minimal;
+}
+
 // ساخت یک ورودی نود همراه با فرادادهٔ لازم برای نام‌گذاری و توزیع مساوی
 function makeNodeEntry(link, proto, host, item = null, tls = true) {
   const cc = String(item?.country || '').trim().toUpperCase();
@@ -599,6 +657,116 @@ export function getXhttpPaddingMeta(uuidStr) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// کادر «آدرس‌های دستی»: هر قالبی که کاربر بنویسد باید پذیرفته شود.
+// جداکننده‌ها: کامای فارسی/انگلیسی، نقطه‌ویرگول، خط جدید، تب و فاصله.
+// قالب‌ها: ip، ip:port، ip#name، ip:port#name، [v6]، [v6]:port#name، v6 خالی،
+// domain، domain:port، آدرس کامل با scheme/path، رنج IPv4 (a-b) و CIDR.
+// ---------------------------------------------------------------------------
+const MANUAL_PROXY_SCHEMES = ['socks5h', 'socks5', 'socks4a', 'socks4', 'socks', 'http', 'https'];
+
+function splitManualAddressEntries(rawText) {
+  const out = [];
+  const text = String(rawText || '').replace(/\r\n?/g, '\n');
+  for (const chunk of text.split(/[,،؛;\n\t]+/)) {
+    const trimmed = chunk.trim();
+    if (!trimmed) continue;
+    // چند آدرس که با فاصله از هم جدا شده‌اند (بدون نام) به آیتم‌های مستقل تبدیل می‌شوند
+    if (!trimmed.includes('#') && /\s/.test(trimmed)) {
+      trimmed.split(/\s+/).filter(Boolean).forEach(part => out.push(part));
+    } else {
+      out.push(trimmed);
+    }
+  }
+  return out;
+}
+
+function manualIpv4ToInt(ip) {
+  return ip.split('.').reduce((acc, part) => (acc * 256) + (parseInt(part, 10) || 0), 0);
+}
+
+function manualIntToIpv4(value) {
+  const n = value >>> 0;
+  return [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.');
+}
+
+// رنج/CIDR فقط برای IPv4 و با سقف امن (۲۵۶ آدرس) باز می‌شود تا کادر دستی
+// بتواند فهرست‌های کپی‌شده از ابزارهای اسکن را هم بپذیرد.
+const MANUAL_RANGE_LIMIT = 256;
+function expandManualIpv4Spec(spec) {
+  const text = String(spec || '').trim();
+  const cidr = text.match(/^(\d{1,3}(?:\.\d{1,3}){3})\/(\d{1,2})$/);
+  if (cidr && isValidIpAddress(cidr[1])) {
+    const prefix = Math.max(0, Math.min(31, parseInt(cidr[2], 10)));
+    const hostBits = 32 - prefix;
+    const size = Math.min(MANUAL_RANGE_LIMIT, Math.pow(2, hostBits));
+    const base = manualIpv4ToInt(cidr[1]) & (~((Math.pow(2, hostBits) - 1)) >>> 0);
+    return Array.from({ length: size }, (_, i) => manualIntToIpv4(base + i));
+  }
+  const range = text.match(/^(\d{1,3}(?:\.\d{1,3}){3})-(\d{1,3}(?:\.\d{1,3}){3})$/);
+  if (range && isValidIpAddress(range[1]) && isValidIpAddress(range[2])) {
+    const from = manualIpv4ToInt(range[1]);
+    const to = manualIpv4ToInt(range[2]);
+    if (to >= from && to - from < MANUAL_RANGE_LIMIT) {
+      return Array.from({ length: to - from + 1 }, (_, i) => manualIntToIpv4(from + i));
+    }
+  }
+  return null;
+}
+
+function parseManualHostPort(addrPart = '') {
+  let text = String(addrPart || '').trim();
+  if (!text) return { address: '', port: 0 };
+  // آدرس کامل: https://host:port/path → host:port
+  const schemeMatch = text.match(/^[a-z0-9+.-]+:\/\/(.*)$/i);
+  if (schemeMatch) text = schemeMatch[1].trim();
+  // حذف نام کاربری/رمز در آدرس‌های کامل
+  if (text.includes('@')) text = text.split('@').pop().trim();
+  // حذف مسیر و کوئری (بدون آسیب به IPv6 داخل [])
+  if (!text.startsWith('[')) text = text.split('/')[0].split('?')[0].trim();
+  let address = '';
+  let port = 0;
+  if (text.startsWith('[')) {
+    const close = text.indexOf(']');
+    if (close > -1) {
+      address = text.slice(1, close).trim();
+      const tail = text.slice(close + 1).trim();
+      const tailPort = tail.match(/^:?(\d{1,5})$/);
+      if (tailPort) port = parseInt(tailPort[1], 10);
+    }
+  } else {
+    const colons = (text.match(/:/g) || []).length;
+    if (colons === 1) {
+      const [hostPart, portPart] = text.split(':');
+      if (/^\d{1,5}$/.test(portPart)) {
+        address = hostPart.trim();
+        port = parseInt(portPart, 10);
+      } else {
+        address = text.trim();
+      }
+    } else if (colons > 1) {
+      // IPv6 بدون براکت؛ پورت اختیاری در انتها پذیرفته می‌شود
+      const lastColon = text.lastIndexOf(':');
+      const maybePort = text.slice(lastColon + 1);
+      if (/^\d{1,5}$/.test(maybePort) && maybePort.length <= 5 && text.split(':').length > 3) {
+        const head = text.slice(0, lastColon);
+        if (isValidIpAddress(head)) {
+          address = head;
+          port = parseInt(maybePort, 10);
+        } else {
+          address = text;
+        }
+      } else {
+        address = text;
+      }
+    } else {
+      address = text.trim();
+    }
+  }
+  if (port && (port < 1 || port > 65535)) port = 0;
+  return { address: String(address || '').trim(), port };
+}
+
 export function parseCustomPreferredString(yxStr = '') {
   const ipList = [];
   const domainList = [];
@@ -606,17 +774,15 @@ export function parseCustomPreferredString(yxStr = '') {
   if (!yxStr || !String(yxStr).trim()) {
     return { ipList, domainList, proxyList };
   }
-  const items = String(yxStr)
-    .split(',')
-    .map(x => x.trim())
-    .filter(Boolean);
-  for (const item of items) {
+  const seen = new Set();
+  for (const item of splitManualAddressEntries(yxStr)) {
     // خطوط پروکسی (socks5://... یا https://...) آدرس نود نیستند و به‌عنوان
     // پروکسی خروجی زنجیره‌ای به proxyList اضافه می‌شوند.
-    const proxyMatch = item.match(/^(socks5|socks4|socks|http|https):\/\/(.+)$/i);
-    if (proxyMatch) {
+    const proxyMatch = item.match(/^([a-z0-9+.-]+):\/\/(.+)$/i);
+    if (proxyMatch && MANUAL_PROXY_SCHEMES.includes(proxyMatch[1].toLowerCase())) {
       let scheme = proxyMatch[1].toLowerCase();
-      if (scheme === 'socks') scheme = 'socks5';
+      if (scheme === 'socks' || scheme === 'socks5h') scheme = 'socks5';
+      if (scheme === 'socks4a') scheme = 'socks4';
       let rest = proxyMatch[2].trim();
       let name = '';
       if (rest.includes('#')) {
@@ -631,24 +797,33 @@ export function parseCustomPreferredString(yxStr = '') {
     let nodeName = '';
     let addrPart = item;
     if (item.includes('#')) {
-      const parts = item.split('#');
-      addrPart = parts[0].trim();
-      nodeName = parts.slice(1).join('#').trim();
+      const hashIdx = item.indexOf('#');
+      addrPart = item.slice(0, hashIdx).trim();
+      nodeName = item.slice(hashIdx + 1).trim();
     }
-    const { address, port } = parseAddressAndPort(addrPart);
-    if (!address) continue;
-    if (!nodeName) {
-      nodeName = `${address}${port ? ':' + port : ''}`;
-    }
-    // پورت غیر کلادفلر یعنی این خط یک پروکسی خروجی است (مثل socks5 روی 1080/11080) و آدرس نود نیست
-    if (port && !CF_HTTPS_PORTS.includes(port) && !CF_HTTP_PORTS.includes(port)) {
-      proxyList.push({ proxy: `socks5://${address}:${port}`, name: nodeName });
+    // رنج و CIDR قبل از تجزیهٔ تک‌آدرسی گسترش می‌یابند
+    const expanded = expandManualIpv4Spec(addrPart);
+    if (expanded) {
+      expanded.forEach(ip => {
+        const key = `${ip}:443`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        ipList.push({ ip, port: 443, isp: nodeName || ip, name: nodeName || ip });
+      });
       continue;
     }
+    const { address, port: parsedPort } = parseManualHostPort(addrPart);
+    if (!address) continue;
+    const port = parsedPort || 443;
+    const name = nodeName || `${address}:${port}`;
+    if (!isValidIpAddress(address) && !isValidDomain(address) && !address.includes('.')) continue;
+    const key = `${address}:${port}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
     if (isValidIpAddress(address)) {
-      ipList.push({ ip: address, port: port || 443, isp: nodeName, name: nodeName, portLocked: Boolean(port && port !== 443) });
-    } else if (isValidDomain(address) || address.includes('.')) {
-      domainList.push({ domain: address, port: port || 443, name: nodeName, portLocked: Boolean(port && port !== 443) });
+      ipList.push({ ip: address, port, isp: name, name, portLocked: Boolean(port !== 443) });
+    } else {
+      domainList.push({ domain: address, port, name, portLocked: Boolean(port !== 443) });
     }
   }
   return { ipList, domainList, proxyList };
@@ -1046,7 +1221,9 @@ export function rotateIpListByTimeBucket(list, rotationSetting = 'off') {
 export function buildShadowsocksLinks(list, userUuid, workerHost, cfg) {
   const links = [];
   const sspass = (cfg.sspass && String(cfg.sspass).trim()) || userUuid;
-  const cipher = cfg.ssmethod === 'aes-256-gcm' ? 'aes-256-gcm' : 'aes-128-gcm';
+  // فقط دو متد AEAD که هستهٔ ورکر واقعاً پیاده کرده است؛ هر متد دیگری در
+  // کلاینت رمزگشایی متفاوتی می‌خواهد و نود بدون پینگ می‌ماند.
+  const cipher = String(cfg.ssmethod || '').toLowerCase() === 'aes-256-gcm' ? 'aes-256-gcm' : 'aes-128-gcm';
   const userinfo = encodeSip002UserInfo(`${cipher}:${sspass}`);
 
   for (let idx = 0; idx < list.length; idx++) {
@@ -1060,7 +1237,9 @@ export function buildShadowsocksLinks(list, userUuid, workerHost, cfg) {
     const ssPorts = ssTlsPorts.length ? ssTlsPorts : [{ port: 443, tls: true }];
     const nodeName = buildNodeDisplayName({ proto: 'ss', host: rawHost, cc: item?.country, proxy: Boolean(item?.proxy), tls: true });
     const itemPath = buildNodePath('ss', cfg, '', item);
-    const pluginOpts = `v2ray-plugin;mode=websocket;host=${frontHostFor(item, workerHost)};path=${itemPath};tls`;
+    // ترتیب گزینه‌های v2ray-plugin مطابق نمونهٔ رسمی SIP002: پرچم tls پیش از
+    // host/path می‌آید تا پارسرهای ساده‌تر هم آن را درست بخوانند.
+    const pluginOpts = `v2ray-plugin;tls;mode=websocket;host=${frontHostFor(item, workerHost)};path=${itemPath}`;
     for (const { port } of ssPorts) {
       links.push(
         makeNodeEntry(`ss://${userinfo}@${safeAddr}:${port}/?plugin=${encodeURIComponent(pluginOpts)}#${encodeURIComponent(nodeName)}`, 'ss', rawHost, item, true)
@@ -2847,10 +3026,10 @@ export async function generateUserNodesList(userOrConfig, workerHost, queryOverr
 
   // ساب اختصاصی IPv6: همهٔ آی‌پی‌های نسخه ۶ استخر + آی‌پی‌های رسمی کلادفلر
   if (ipv6Mode) {
-    // فهرست رسمی IPv6 کلادفلر (ثابت) + استخر زنده به‌صورت مرتب‌شده
+    // بانک IPv6 به‌روزشده + فهرست رسمی + استخر زنده
     const v6Pool = [
-      ...OFFICIAL_DIRECT_IPV6,
-      ...pickStableAddresses(edgePool.ipv6, 12, addrSeed + '-v6')
+      ...pickStableAddresses([...OFFICIAL_DIRECT_IPV6, ...IPV6_POOL], 40, addrSeed + '-v6'),
+      ...pickStableAddresses(edgePool.ipv6, 12, addrSeed + '-v6-live')
     ].filter(Boolean);
     appendFromSource(v6Pool.map(ip => ({ ip, isp: 'CF-IPv6', family: 'ipv6' })));
   }
@@ -2870,9 +3049,9 @@ export async function generateUserNodesList(userOrConfig, workerHost, queryOverr
     const addressCount = wanted > 0
       ? Math.min(21, Math.max(4, Math.ceil(wanted / protocolCount) + 4))
       : 21;
-    // اول دامنه‌های واقعی منابع بیرونی و بعد استخر تأییدشدهٔ داخلی
+    // اول بانک دامنه و منابع بیرونی و بعد استخر تأییدشدهٔ داخلی
     const domains = pickStableAddresses(
-      [...DIRECT_DOMAINS.map(d => d.domain), ...edgePool.domains],
+      [...DOMAIN_POOL, ...DIRECT_DOMAINS.map(d => d.domain), ...edgePool.domains],
       addressCount,
       addrSeed + '-dom'
     );
@@ -2964,14 +3143,15 @@ export async function generateUserNodesList(userOrConfig, workerHost, queryOverr
       // آی‌پی‌های تازه از استخر لبهٔ کلادفلر (همه با رنج رسمی کلادفلر فیلتر شده‌اند)
       // آی‌پی ثابت در کلاینت: فقط از فهرست‌های ثابت (رسمی کلادفلر و ۲۱ دامنهٔ
       // cfnew) با ترتیب هش‌محور انتخاب می‌شود تا با هر بار خواندن ساب عوض نشود.
+      // آی‌پی‌های تازه از بانک ۱۳۰۰تایی (IPv4) و بانک IPv6 به‌همراه فهرست رسمی
       const pooledAddresses = [
-        ...pickStableAddresses(OFFICIAL_DIRECT_IPS, 8, addrSeed + '-v4'),
-        ...(cfg.ipv6 === 'no' ? [] : pickStableAddresses(OFFICIAL_DIRECT_IPV6, 4, addrSeed + '-v6'))
+        ...pickStableAddresses([...OFFICIAL_DIRECT_IPS, ...IP_POOL.map(item => item.ip)], 8, addrSeed + '-v4'),
+        ...(cfg.ipv6 === 'no' ? [] : pickStableAddresses([...OFFICIAL_DIRECT_IPV6, ...IPV6_POOL], 4, addrSeed + '-v6'))
       ];
       const staticIpNodes = cfg.epi === 'yes'
         ? pooledAddresses.map(ip => ({ ip, isp: 'CF-Fast' }))
         : [];
-      const pooledDomains = pickStableAddresses(DIRECT_DOMAINS.map(d => d.domain), 9, addrSeed + '-dom');
+      const pooledDomains = pickStableAddresses([...DOMAIN_POOL, ...DIRECT_DOMAINS.map(d => d.domain)], 9, addrSeed + '-dom');
       const domainNodes = cfg.epd === 'yes'
         ? pooledDomains.map(domain => ({ ip: domain, isp: domain }))
         : [];
@@ -3011,14 +3191,14 @@ export async function generateUserNodesList(userOrConfig, workerHost, queryOverr
           const domWanted = Math.max(2, Math.min(60, Math.round(base * 0.25)));
           if (v6Wanted > 0) {
             const v6List = pickStableAddresses(
-              [...OFFICIAL_DIRECT_IPV6, ...edgePool.ipv6],
+              [...OFFICIAL_DIRECT_IPV6, ...IPV6_POOL, ...edgePool.ipv6],
               v6Wanted,
               addrSeed + '-mix-v6'
             ).filter(Boolean);
             appendFromSource(v6List.map(ip => ({ ip, port: 443, isp: 'CF-IPv6', family: 'ipv6' })));
           }
           const domList = pickStableAddresses(
-            [...DIRECT_DOMAINS.map(d => d.domain), ...edgePool.domains],
+            [...DOMAIN_POOL, ...DIRECT_DOMAINS.map(d => d.domain), ...edgePool.domains],
             domWanted,
             addrSeed + '-mix-dom'
           ).filter(Boolean);
@@ -3043,7 +3223,7 @@ export async function generateUserNodesList(userOrConfig, workerHost, queryOverr
         const builtNow = protoGroups.vless.length + protoGroups.trojan.length + protoGroups.ss.length + protoGroups.xhttp.length;
         if (builtNow < requestedTotal) {
           const perProto = Math.ceil((requestedTotal - builtNow) / activeProtoCount) + 3;
-          const extraIps = pickStableAddresses(edgePool.ipv4, perProto * 2, addrSeed + '-topup')
+          const extraIps = pickStableAddresses([...edgePool.ipv4, ...IP_POOL.map(item => item.ip)], perProto * 2, addrSeed + '-topup')
             .map(ip => ({ ip, port: 443, isp: 'CF-Live' }));
           if (extraIps.length) appendFromSource(extraIps);
           const extraV6 = cfg.ipv6 === 'no' ? [] : pickStableAddresses(edgePool.ipv6, perProto, addrSeed + '-topup-v6')
@@ -3078,7 +3258,7 @@ export async function generateUserNodesList(userOrConfig, workerHost, queryOverr
     if (customRequested > 0 && customBuilt < customRequested) {
       const activeProtoCount = [evEnabled, etEnabled, exEnabled, esEnabled].filter(Boolean).length || 1;
       const perProto = Math.ceil((customRequested - customBuilt) / activeProtoCount) + 3;
-      const extraIps = pickStableAddresses(edgePool.ipv4, perProto * 2, addrSeed + '-custom-topup')
+      const extraIps = pickStableAddresses([...edgePool.ipv4, ...IP_POOL.map(item => item.ip)], perProto * 2, addrSeed + '-custom-topup')
         .map(ip => ({ ip, port: 443, isp: 'CF-Live' }));
       if (extraIps.length) appendFromSource(extraIps);
     }
@@ -3107,8 +3287,23 @@ export async function generateUserNodesList(userOrConfig, workerHost, queryOverr
     ? Math.min(subNodeCountRaw, MAX_SUB_NODE_COUNT)
     : MAX_SUB_NODE_COUNT;
 
+  // پوشش کامل آدرس‌ها با حداقل تعداد نود: هر آدرس فقط یک نود می‌گیرد؛
+  // نسخه‌های تکراری یک آدرس با پورت/پروتکل دیگر حذف می‌شوند.
+  const activeProtos = [
+    evEnabled ? 'vless' : '',
+    etEnabled ? 'trojan' : '',
+    exEnabled ? 'xhttp' : '',
+    esEnabled ? 'ss' : ''
+  ].filter(Boolean);
+  const minimalEntries = minimizeAddressEntries(allEntries, activeProtos);
+  // در حالت خودکار فقط یک نود برای هر آدرس؛ اگر تعداد نود صریحاً خواسته شده
+  // باشد همان تعداد ساخته می‌شود (با نسخه‌های اضافی همان آدرس‌ها).
+  const explicitNodeCount = Number.isFinite(subNodeCountRaw) && subNodeCountRaw > 0;
+  const coveredEntries = explicitNodeCount
+    ? expandEntriesToCount(minimalEntries, allEntries, subNodeCount)
+    : minimalEntries;
   // توزیع مساوی ترکیب‌ها (پروتکل × IPv4/IPv6/Domain) و بعد چرخش زمانی اختیاری
-  const balancedEntries = balanceComboEntries(allEntries, subNodeCount);
+  const balancedEntries = balanceComboEntries(coveredEntries, subNodeCount);
   const rotatedLinks = rotateIpListByTimeBucket(balancedEntries, cfg.ipRotation || 'off');
 
   // اعمال نام گویا (کشور/نوع نود/خانوادهٔ آدرس) + سقف تعداد نود ساب‌لینک کاربر

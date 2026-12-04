@@ -222,7 +222,7 @@ export function renderAdminDashboardHtml(initialData = {}) {
     sparkles: icon('sparkles')
   });
 
-  const ssmethods = ['none'];
+  const ssmethods = ['aes-128-gcm', 'aes-256-gcm'];
   const ipRotationOptions = [
     ['off', 'غیرفعال'],
     ['5m', 'هر ۵ دقیقه'],
@@ -5628,7 +5628,7 @@ ${PWA_HEAD_TAGS}
         { key: 'placement', section: 'منطقه', label: 'منطقهٔ خروجی — Cloudflare Placement', type: 'select', def: 'auto', options: 'placementRegions', hint: 'کشور خروجی با ProxyIP همان کشور اعمال می‌شود؛ انتخاب یک کشور باعث می‌شود همهٔ نودها از همان کشور خارج شوند. «خودکار» از request.cf.colo استفاده می‌کند. <span class="field-hint"><button class="btn sm" type="button" data-act="apply-cf-placement">' + ICO.pin + ' اعمال روی Cloudflare</button> <span id="cfPlacementStatus" style="margin-right:8px"></span></span>' },
         { key: 'ipMode', section: 'آی‌پی نود در کلاینت', label: 'حالت آی‌پی', type: 'select', def: 'country', options: [['country', 'کشور ثابت (آدرس‌ها از استخر تازه می‌شوند)'], ['fixed', 'آی‌پی ثابت (یک آدرس برای همهٔ نودها)']], hint: 'در حالت «آی‌پی ثابت»، با هر پینگ یا بروزرسانی ساب، آدرس و کشور خروجی نود عوض نمی‌شود' },
         { key: 'ipPinned', section: 'آی‌پی نود در کلاینت', label: 'آی‌پی ثابت دلخواه', type: 'text', def: '', ph: '104.16.0.1 یا 104.16.0.1:443 — خالی = انتخاب پایدار خودکار', hint: 'فقط در حالت «آی‌پی ثابت» استفاده می‌شود؛ خالی بماند، پنل خودش یک آدرس پایدار انتخاب می‌کند.' },
-        { key: 'yx', section: 'آدرس‌های دستی', label: 'آدرس‌های دستی', type: 'textarea', rows: 4, wide: true, def: '', pool: true, ph: ['104.16.0.1:443#آلمان', '104.17.0.1:2053', '1.2.3.4', '[2606:4700::1]:443#آمریکا'].join(String.fromCharCode(10)), hint: 'هر آدرس در یک خط؛ هر قالبی که بخواهید قابل قبول است: <code>آی‌پی</code> · <code>آی‌پی:پورت</code> · <code>آی‌پی:پورت#نام</code> · <code>[آی‌پی نسخهٔ ۶]:پورت#نام</code> · <code>دامنه:پورت</code> — جدا کردن با کاما هم کار می‌کند.' },
+        { key: 'yx', section: 'آدرس‌های دستی', label: 'آدرس‌های دستی', type: 'textarea', rows: 4, wide: true, def: '', pool: true, ph: ['104.16.0.1:443#آلمان', '104.17.0.1:2053', '1.2.3.4', '[2606:4700::1]:443#آمریکا'].join(String.fromCharCode(10)), hint: 'هر آدرس در یک خط یا با کاما/فاصله؛ همهٔ قالب‌ها پذیرفته می‌شوند: <code>آی‌پی</code> · <code>آی‌پی:پورت</code> · <code>آی‌پی:پورت#نام</code> · <code>[آی‌پی نسخهٔ ۶]:پورت#نام</code> · <code>دامنه:پورت</code> · آدرس کامل <code>https://دامنه:پورت/مسیر</code> · رنج <code>1.2.3.1-1.2.3.20</code> و <code>1.2.3.0/28</code> (حداکثر ۲۵۶ آدرس) · پروکسی <code>socks5://…</code>.' },
         { key: 'yxURL', section: 'آدرس‌های دستی', label: 'منبع آنلاین آدرس‌ها', type: 'text', wide: true, def: '', list: 'dlYxUrl', ph: 'https://... (چند نشانی را با کاما جدا کنید)' },
         { key: 'sb', section: 'مسیر خروج', label: 'تحریم‌شکن (خروجی از آدرس واسط)', hint: 'همهٔ نودها از یک آدرس بیرون از ایران خارج می‌شوند تا سرویس‌های مسدود برای آی‌پی ایران باز شوند', type: 'switch', def: 'yes' },
         { key: 'proxyMode', section: 'مسیر خروج', label: 'منطقهٔ تحریم‌شکن', type: 'select', def: 'sync_placement', options: [['sync_placement', '⚡ خودکار (هماهنگ با منطقهٔ Placement بالا)'], ['multi_cmliu', '🌍 مولتی‌لوکیشن واقعی (هر کشور یک خروجی)'], ['manual_proxyip', '📍 تک‌کشور / دستی']], showWhenSwitch: 'sb', hint: 'در حالت خودکار، Colo همان درخواست به‌صورت داینامیک به ProxyIP تبدیل می‌شود؛ در حالت مولتی، هر نود ProxyIP کشور خودش را در مسیر دارد.' },
@@ -5660,7 +5660,7 @@ ${PWA_HEAD_TAGS}
 
   var formState = { editingId: null, tab: 'basic' };
   var NL = String.fromCharCode(10);
-  var SEP_RE = new RegExp('[,' + String.fromCharCode(10, 13) + ';،]+');
+  var SEP_RE = new RegExp('[,' + String.fromCharCode(10, 13, 59, 1563) + ';،؛]+');
 
   // بعضی کدهای داخلی نام برندشان نباید در رابط کاربری دیده شود؛ مقدار داخلی
   // برای کارکرد ساب و تنظیمات حفظ می‌شود و فقط برچسب نمایشی عوض می‌شود.
@@ -5720,10 +5720,15 @@ ${PWA_HEAD_TAGS}
     var seen = {}, out = [];
     String(text || '').split(SEP_RE).forEach(function(line) {
       var item = String(line || '').trim();
+      if (!item) return;
+      // خطوط پروکسی دارای scheme (socks5://…, http://…) دست‌نخورده ذخیره می‌شوند؛
+      // قبلاً scheme حذف می‌شد و پروکسی به‌عنوان آدرس نود ذخیره می‌شد.
+      if (/^(socks5h?|socks4a?|socks|https?):\/\//i.test(item)) {
+        if (!seen[item]) { seen[item] = 1; out.push(item); }
+        return;
+      }
       var scheme = item.indexOf('://');
       if (scheme > -1) item = item.slice(scheme + 3);
-      var slash = item.indexOf('/');
-      if (slash > -1) item = item.slice(0, slash);
       item = item.trim();
       if (!item) return;
       var name = '';
@@ -5732,6 +5737,20 @@ ${PWA_HEAD_TAGS}
         name = item.slice(hash + 1).trim();
         item = item.slice(0, hash).trim();
       }
+      // رنج IPv4 و CIDR باید کامل بمانند تا در سرور گسترش یابند
+      var rangeMatch = item.match(/^([0-9]{1,3}(?:\.[0-9]{1,3}){3}\/[0-9]{1,2}|[0-9]{1,3}(?:\.[0-9]{1,3}){3}-[0-9]{1,3}(?:\.[0-9]{1,3}){3})$/);
+      if (rangeMatch) {
+        var rangeKey = rangeMatch[1];
+        if (!seen[rangeKey]) {
+          seen[rangeKey] = 1;
+          out.push(rangeKey + '#'.concat(name || rangeKey));
+        }
+        return;
+      }
+      var slash = item.indexOf('/');
+      if (slash > -1) item = item.slice(0, slash);
+      item = item.trim();
+      if (!item) return;
       var host = item, port = 443;
       if (item.charAt(0) === '[') {
         var close = item.indexOf(']');
@@ -6053,7 +6072,7 @@ ${PWA_HEAD_TAGS}
       '<div class="field"><label>سقف دستگاه متصل</label><input type="number" id="uf_ipLimit" min="1" max="200" step="1" value="' + Number((user && user.ipLimit) || 50) + '"></div>' +
       '<div class="field"><label>تعداد نود در ساب‌لینک (۰ = خودکار — حداکثر ' + MAX_SUB_NODE_COUNT + ')</label><input type="number" id="uf_subNodeCount" min="0" max="' + MAX_SUB_NODE_COUNT + '" step="1" value="' + Math.min(MAX_SUB_NODE_COUNT, Math.max(0, Number((user && user.subNodeCount) || 0))) + '"></div>' +
       '</div>' +
-      '<div class="field" style="margin-top:10px;"><span class="field-hint">مقدار ۰ یعنی خودکار؛ تعداد نهایی از ترکیب پروتکل‌های فعال، آدرس‌های موجود و حالت‌های پورت (TLS/HTTP) محاسبه می‌شود و از ' + MAX_SUB_NODE_COUNT + ' نود بیشتر نمی‌شود. برای قفل‌کردن نودها روی یک آی‌پی، از تب «آدرس‌ها و منطقه» حالت «آی‌پی ثابت» را انتخاب کن.</span></div>';
+      '<div class="field" style="margin-top:10px;"><span class="field-hint">مقدار ۰ یعنی خودکار؛ موتور برای هر آدرس فقط یک نود می‌سازد تا با کمترین تعداد نود، همهٔ آی‌پی‌ها در ساب حاضر باشند و از ' + MAX_SUB_NODE_COUNT + ' نود بیشتر نمی‌شود. برای قفل‌کردن نودها روی یک آی‌پی، از تب «آدرس‌ها و منطقه» حالت «آی‌پی ثابت» را انتخاب کن.</span></div>';
 
     var tabButton = function(id, label, iconName) {
       var on = activeTab === id;

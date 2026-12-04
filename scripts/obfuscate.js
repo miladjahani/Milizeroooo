@@ -84,6 +84,26 @@ function astEncryptStringsEdgetunnel(code) {
     return `${DECODE_MARKER}('${encodeBase64Utf8(str)}')`;
   }
 
+  // رشته‌های خیلی بلند (مثل قالب HTML پنل) یکجا کدگذاری نمی‌شوند تا حجم
+  // باندل و حافظهٔ راه‌اندازی ورکر بالا نرود؛ فقط خود کلیدواژه‌های حساس داخل
+  // آن‌ها جایگزین می‌شوند. بدون این مسیر، یک رشتهٔ بلندتر از حد مجاز کامل
+  // رد می‌شد و کلیدواژه‌های پروکسی داخلش در باندل نهایی لو می‌رفت.
+  function encodeLongLiteralParts(value) {
+    if (String(value).length <= 25000) return makeDecodeCall(value);
+    const re = new RegExp(SENSITIVE_KEYWORDS_RE.source, 'gi');
+    const parts = [];
+    let last = 0;
+    let match;
+    while ((match = re.exec(value))) {
+      if (match[0] === '') { re.lastIndex++; continue; }
+      if (match.index > last) parts.push(JSON.stringify(value.slice(last, match.index)));
+      parts.push(makeDecodeCall(match[0]));
+      last = match.index + match[0].length;
+    }
+    if (last < value.length) parts.push(JSON.stringify(value.slice(last)));
+    return parts.length ? `(${parts.join('+')})` : makeDecodeCall(value);
+  }
+
   function walk(node, parent) {
     if (!node || typeof node !== 'object') return;
 
@@ -135,8 +155,7 @@ function astEncryptStringsEdgetunnel(code) {
     if (
       node.type === 'Literal' &&
       typeof node.value === 'string' &&
-      node.value.length >= 2 &&
-      node.value.length <= 25000
+      node.value.length >= 2
     ) {
       const isPropKey =
         parent &&
@@ -156,7 +175,7 @@ function astEncryptStringsEdgetunnel(code) {
             replacements.push({
               start: node.start,
               end: node.end,
-              replacement: makeDecodeCall(node.value)
+              replacement: encodeLongLiteralParts(node.value)
             });
           } else if (parent.type === 'Property' && parent.kind === 'init') {
             replacements.push({

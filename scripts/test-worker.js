@@ -445,11 +445,8 @@ async function runTests() {
     const newUserSubKey = createdData.user.subKey || createdData.user.username;
     assert.ok(newUserSubKey && !/^[0-9a-f-]{36}$/i.test(newUserSubKey), 'کلید ساب باید نام‌محور باشد و UUID نباشد');
     assert.strictEqual(createdData.user.subNodeCount, 0, 'کاربر ساخته‌شده باید در حالت خودکار (بدون سقف ۱۰۰) باشد');
-    assert.ok(String(createdData.user.config.yx || '').split(',').length >= 8, 'ترکیب آدرس‌های کاربر باید از منابع موتور ساخته شود');
-    assert.ok(String(createdData.user.config.yx || '').includes('['), 'ترکیب آدرس باید IPv6 داشته باشد');
-    assert.strictEqual(String(createdData.user.config.yx || '').includes('ProxyIP-'), false, 'دامنهٔ ProxyIP نباید به‌عنوان Address نود در ترکیب آدرس باشد');
-    assert.match(String(createdData.user.config.yxURL || ''), /socks5/i, 'ترکیب آدرس باید فید SOCKS داشته باشد');
-    assert.match(String(createdData.user.config.yxURL || ''), /https?\.txt|https?:\/\//i, 'ترکیب آدرس باید فید HTTP داشته باشد');
+    assert.strictEqual(String(createdData.user.config.yx || '').trim(), '', 'کاربر تازه نباید هیچ آی‌پی پیش‌فرضی در آدرس‌های دستی داشته باشد');
+    assert.strictEqual(String(createdData.user.config.yxURL || '').trim(), '', 'کاربر تازه نباید هیچ فید آدرس پیش‌فرضی داشته باشد');
     const subRawResp = await worker.fetch(
       new Request(`https://mili.pages.dev/sub/${newUserSubKey}?target=raw`),
       d1Env,
@@ -461,7 +458,7 @@ async function runTests() {
     assert.ok(rawLines.length > 0, `تعداد نودهای تولیدشده باید متناسب با آدرس/پورت/پروتکل بیشتر از صفر باشد ولی ${rawLines.length} بود`);
     assert.ok(rawLines.length <= MAX_SUB_NODE_COUNT, `تعداد نودها نباید از سقف ${MAX_SUB_NODE_COUNT} بیشتر باشد ولی ${rawLines.length} بود`);
     const rawPorts = new Set(rawLines.map(line => new URL(line).port));
-    assert.ok(rawPorts.size >= 6, `باید حداقل ۳ پورت TLS و ۳ پورت HTTP در نودها باشد ولی ${[...rawPorts].join(',')} بود`);
+    assert.strictEqual(rawPorts.size, 1, `موتور کمینه‌نود باید برای هر آدرس فقط یک نود بسازد ولی پورت‌های ${[...rawPorts].join(',')} ساخته شد`);
 
     // هیچ نودی نباید مستقیماً به آدرس مسدودشدهٔ mili.pages.dev وصل شود؛ همه باید از آی‌پی/دامنه تمیز کلادفلر عبور کنند
     const vlessLines = rawLines.filter(l => l.startsWith('vless://'));

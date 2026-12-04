@@ -5,7 +5,7 @@
 // کلید اصلی با EVP_BytesToKey/MD5 و کلید هر جهت با HKDF-SHA1 ساخته می‌شود.
 // ============================================================================
 
-import { getRandomBytesSafe, getSafeCrypto, md5Hex } from './utils.js';
+import { getRandomBytesSafe, getSafeCrypto, md5BytesHex } from './utils.js';
 
 const te = new TextEncoder();
 const MAX_CHUNK = 0x3fff;
@@ -43,17 +43,36 @@ function cipherInfo(cipher) {
     : { keyLen: 16, saltLen: 16, subtle: 'AES-GCM' };
 }
 
-async function deriveMasterKey(password) {
-  // keyLen برابر طول خروجی MD5 است؛ پس همان یک دور کافی است
-  return hexToBytes(await md5Hex(String(password)));
+function concatSsBytes(a, b) {
+  const out = new Uint8Array((a?.length || 0) + (b?.length || 0));
+  if (a?.length) out.set(a, 0);
+  if (b?.length) out.set(b, a?.length || 0);
+  return out;
 }
 
-async function deriveSessionKey(master, salt) {
+// EVP_BytesToKey بدون salt (همان چیزی که کلاینت‌های Shadowsocks استفاده می‌کنند):
+//   D_1 = MD5(password)
+//   D_n = MD5(D_(n-1) || password)
+// برای aes-128-gcm فقط D_1 (۱۶ بایت) و برای aes-256-gcm به D_1||D_2 (۳۲ بایت)
+// نیاز است. قبلاً همیشه ۱۶ بایت ساخته می‌شد و به همین دلیل نودهای aes-256-gcm
+// در کلاینت‌های استاندارد هیچ پاسخی نمی‌گرفتند.
+async function deriveMasterKey(password, keyLen) {
+  const pw = te.encode(String(password || ''));
+  let prev = new Uint8Array(0);
+  let out = new Uint8Array(0);
+  while (out.length < keyLen) {
+    prev = hexToBytes(await md5BytesHex(concatSsBytes(prev, pw)));
+    out = concatSsBytes(out, prev);
+  }
+  return out.slice(0, keyLen);
+}
+
+async function deriveSessionKey(master, salt, keyLen = 16) {
   const base = await getSafeCrypto().subtle.importKey('raw', master, 'HKDF', false, ['deriveBits']);
   const bits = await getSafeCrypto().subtle.deriveBits(
     { name: 'HKDF', hash: 'SHA-1', salt, info: te.encode('ss-subkey') },
     base,
-    128
+    keyLen * 8
   );
   return getSafeCrypto().subtle.importKey('raw', new Uint8Array(bits), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
 }
@@ -72,7 +91,10 @@ export class SsAeadSession {
   }
 
   static async create(password, cipher = 'aes-128-gcm') {
-    return new SsAeadSession(await deriveMasterKey(password), cipher);
+    const safeCipher = cipher === 'aes-256-gcm' ? 'aes-256-gcm' : 'aes-128-gcm';
+    const session = new SsAeadSession(new Uint8Array(0), safeCipher);
+    session.master = await deriveMasterKey(password, session.info.keyLen);
+    return session;
   }
 
   async _open(key, nonce, data) {
@@ -93,7 +115,7 @@ export class SsAeadSession {
       if (this.decBuffer.length < this.info.saltLen) return null;
       const salt = this.decBuffer.slice(0, this.info.saltLen);
       this.decBuffer = this.decBuffer.slice(this.info.saltLen);
-      this.decKey = await deriveSessionKey(this.master, salt);
+      this.decKey = await deriveSessionKey(this.master, salt, this.info.keyLen);
     }
     const out = [];
     for (;;) {
@@ -125,7 +147,7 @@ export class SsAeadSession {
   async encodeOutgoing(chunk) {
     if (!this.encKey) {
       const salt = randomBytes(this.info.saltLen);
-      this.encKey = await deriveSessionKey(this.master, salt);
+      this.encKey = await deriveSessionKey(this.master, salt, this.info.keyLen);
       this.encSaltPrefix = salt;
     }
     const parts = [];

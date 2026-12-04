@@ -13,7 +13,7 @@ import {
   getEnvConfigSnapshot,
   normalizeEffectiveConfig
 } from '../config/defaults.js';
-import { buildRandomUserAddressMix, buildUserDefaultConfig, USER_PRESETS } from '../config/presets.js';
+import { buildUserDefaultConfig, USER_PRESETS } from '../config/presets.js';
 import { ensureSubscriptionPortVariety } from '../config/defaults.js';
 import { generateShortId, generateUuidV4, getRandomBytesSafe, isValidUuid, sha256Hex, timingSafeEqualStr } from '../core/utils.js';
 
@@ -1077,18 +1077,10 @@ export async function createUser(env = {}, payload = {}, clientIp = '') {
     payload.subNodeCount ?? payload.config?.subNodeCount ?? globalCfg.subNodeCount
   );
 
-  // هر کاربر تازه، مجموعهٔ آدرس اختصاصی خودش را از مخزن می‌گیرد؛ آدرس‌های
-  // کاربران قبلی حذف می‌شوند تا دو کاربر آی‌پی یکسان نداشته باشند.
-  const manualYx = payload.yx ?? payload.config?.yx ?? '';
-  const manualYxURL = payload.yxURL ?? payload.config?.yxURL ?? '';
-  const addressMix = presetId === 'direct-only'
-    ? null
-    : buildRandomUserAddressMix({
-        existingUsers: currentUsers,
-        poolCountries: presetDef.poolCountries,
-        extraYx: manualYx,
-        extraYxURL: manualYxURL
-      });
+  // کاربر تازه هیچ آی‌پی پیش‌فرضی نمی‌گیرد: فقط همان آدرس‌هایی که مدیر در فرم
+  // یا API وارد کرده است در کادر «آدرس‌های دستی» می‌نشیند. قبلاً یک ترکیب
+  // تصادفی از استخر (IPv4/IPv6/دامنه) به yx تزریق می‌شد و کاربر بدون هیچ
+  // انتخابی با آی‌پی‌های پیش‌فرض ساخته می‌شد.
 
   const seededUserConfig = buildUserDefaultConfig(
     payload.usePanelDefaults !== false ? globalCfg : CONFIG_DEFAULTS,
@@ -1140,15 +1132,7 @@ export async function createUser(env = {}, payload = {}, clientIp = '') {
       fragmentInterval: payload.fragmentInterval ?? payload.config?.fragmentInterval ?? globalCfg.fragmentInterval ?? '10-20',
       fragmentPackets: payload.fragmentPackets ?? payload.config?.fragmentPackets ?? globalCfg.fragmentPackets ?? 'tlshello',
       ipRotation: payload.ipRotation ?? payload.config?.ipRotation ?? globalCfg.ipRotation ?? 15,
-      subNodeCount,
-      ...(addressMix ? {
-        yx: addressMix.yx,
-        yxURL: addressMix.yxURL,
-        egi: 'yes',
-        epi: 'yes',
-        epd: 'yes',
-        yxby: 'no'
-      } : {})
+      subNodeCount
     }
   );
   // هر مقدار صریحی که از فرم/API آمده انتخاب کاربر است؛ حتی اگر با مقدار

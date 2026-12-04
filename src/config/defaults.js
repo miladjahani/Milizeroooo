@@ -43,7 +43,7 @@ import {
 
 export const BRAND_NAME = 'miliconfig';
 export const BRAND_UPPER = 'MILICONFIG';
-export const VERSION = 'v3.18.0';
+export const VERSION = 'v3.19.0';
 export const DEFAULT_ADMIN_UUID = '351c9981-04b6-4103-aa4b-864aa9c91469';
 
 // سقف سخت تعداد نودهای هر ساب‌لینک؛ حالت خودکار هم بیشتر از این نود نمی‌سازد.
@@ -62,7 +62,7 @@ export const CONFIG_DEFAULTS = {
   ex: 'no',
   es: 'no', // شادوساکس (Shadowsocks) — امکانات اضافه پیش‌فرض خاموش
   sspass: '',
-  // هسته این ورکر هدر Shadowsocks را به‌صورت متنی (بدون AEAD) می‌خواند، بنابراین تنها متد سازگار «none» است
+  // شادوساکس AEAD (SIP004): فقط aes-128-gcm و aes-256-gcm در هسته پیاده شده‌اند
   ssmethod: 'aes-128-gcm',
   ech: 'no',
   // — تحریم‌شکن: خروجی همهٔ نودها از «آدرس واسط» بیرون از ایران عبور می‌کند

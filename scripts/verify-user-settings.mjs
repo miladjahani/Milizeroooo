@@ -17,17 +17,21 @@ globalThis.fetch = async () => ({
   text: async () => '',
   headers: new Headers()
 });
-const { generateUserNodesList } = await import('../src/subscription/generator.js');
+const { generateUserNodesList, parseCustomPreferredString } = await import('../src/subscription/generator.js');
 const { generateClashConfig, generateSingboxConfig } = await import('../src/subscription/converters.js');
 const { CONFIG_DEFAULTS, MAX_SUB_NODE_COUNT, normalizePlacementValue, resolveProxyIpValue } = await import('../src/config/defaults.js');
 
 const WORKER = 'panel.example.com';
 const UUID = '351c9981-04b6-4103-aa4b-864aa9c01469';
+// دوازده آدرس دستی قطعی: موتور «حداقل نود» برای هر آدرس یک نود می‌سازد و
+// پروتکل‌های فعال را گردشی روی همین آدرس‌ها پخش می‌کند.
+const MANUAL_IPS = Array.from({ length: 12 }, (_, i) => `104.16.${i + 1}.20:443`);
+const MANUAL_YX = MANUAL_IPS.join(',');
 const base = {
   ...CONFIG_DEFAULTS,
   ev: 'yes', et: 'no', ex: 'no', es: 'no',
-  ena: 'yes', epi: 'no', epd: 'no', egi: 'no', yxby: 'yes', pd: 'no',
-  sb: 'no', yx: '', yxURL: '', p: '', s: '',
+  ena: 'no', epi: 'yes', epd: 'no', egi: 'no', yxby: 'no', pd: 'no',
+  sb: 'no', yx: MANUAL_YX, yxURL: '', p: '', s: '',
   ipMode: 'country', ipRotation: 'off'
 };
 
@@ -111,9 +115,11 @@ check(
 
   const ech = await build({ ech: 'yes', customDNS: 'https://1.1.1.1/dns-query', customECHDomain: 'cloudflare-ech.com' });
   check('ECH', tlsOnly(ech).every(l => (parseLink(l).searchParams.get('ech') || '').startsWith('cloudflare-ech.com+https://')));
+  // موتور حداقل‌نود اولین پورت TLS انتخاب‌شده را برای همهٔ آدرس‌ها به‌کار می‌برد
+  // تا با یک نود در هر آدرس، پوشش کامل حفظ شود.
   check(
-    'ECH پورت HTTP را حذف نمی‌کند',
-    ech.some(l => ['80', '8080', '8880', '2052', '2082', '2086', '2095'].includes(parseLink(l).port)),
+    'حداقل نود — اولین پورت TLS روی همهٔ آدرس‌ها',
+    ech.length > 0 && [...new Set(ech.map(l => parseLink(l).port))].join(',') === '443',
     [...new Set(ech.map(l => parseLink(l).port))].join(',')
   );
 
@@ -195,7 +201,7 @@ check(
     manualPaths.includes('ProxyIP.DE.CMLiussss.net:443') && manualPaths.includes('ProxyIP.NL.CMLiussss.net:443')
   );
 
-  const xhttpProxy = await build({ ex: 'yes', et: 'no', es: 'no', sb: 'yes', placement: 'manual_placement:AMS', proxyMode: 'sync_placement' });
+  const xhttpProxy = await build({ ev: 'no', ex: 'yes', et: 'no', es: 'no', sb: 'yes', placement: 'manual_placement:AMS', proxyMode: 'sync_placement' });
   const xhttpLink = xhttpProxy.find(l => String(l).includes('type=xhttp'));
   check(
     'xHTTP — proxyip و ed در مسیر',
@@ -210,6 +216,7 @@ check(
   const manual = await build({ ena: 'no', epi: 'yes', yxby: 'no', yx: '104.16.0.9:2053#آلمان' });
   check('آدرس دستی', manual.some(l => parseLink(l).hostname === '104.16.0.9' && parseLink(l).port === '2053'));
 
+  // موتور حداقل‌نود: یک آدرس = یک نود (حتی با چند پورت/پروتکل انتخاب‌شده)
   const manualPorts = await build({
     ena: 'no', epi: 'yes', epd: 'no', egi: 'no', yxby: 'no', yxURL: '',
     ports: '2053,2083,2096', httpPorts: '8080,8880,2052',
@@ -217,20 +224,54 @@ check(
   });
   const selectedPorts = new Set(manualPorts.map(l => parseLink(l).port));
   check(
-    'همهٔ پورت‌های TLS و HTTP انتخاب‌شده روی آدرس‌های دستی اعمال می‌شوند',
-    ['2053', '2083', '2096', '8080', '8880', '2052'].every(port => selectedPorts.has(port)),
-    [...selectedPorts].join(',')
+    'حداقل نود — یک نود برای هر آدرس دستی (اولین پورت TLS)',
+    manualPorts.length === 3 && selectedPorts.size === 1 && selectedPorts.has('2053'),
+    `${manualPorts.length} نود · پورت‌ها ${[...selectedPorts].join(',')}`
   );
 
-  // حالت خودکار (subNodeCount=0) نباید هیچ سقف ثابتی داشته باشد و تعداد نود
-  // باید با تعداد پورت‌های انتخابی بالا برود؛ یک آدرس و یک پروتکل، بدون WARP.
+  // پوشش کامل آدرس‌ها: همهٔ آی‌پی‌های دستی باید در ساب باشند، هر کدام یک‌بار
+  const manyManual = Array.from({ length: 40 }, (_, i) => `104.18.${i + 1}.7:443`).join(',');
+  const covered = await build({ yx: manyManual, ports: '443,2053,2083', httpPorts: '80,8080' });
+  const coveredHosts = new Set(covered.map(l => parseLink(l).hostname));
+  check(
+    'حداقل نود — همهٔ آدرس‌ها با یک نود در ساب حاضرند',
+    covered.length === 40 && coveredHosts.size === 40 &&
+      Array.from({ length: 40 }, (_, i) => `104.18.${i + 1}.7`).every(ip => coveredHosts.has(ip)),
+    `${covered.length} نود / ${coveredHosts.size} آدرس`
+  );
+
   const autoManual = { ena: 'no', epi: 'yes', yxby: 'no', yx: '104.16.0.20:443#one' };
   const autoOne = await build({ ...autoManual, ports: '443', httpPorts: '' });
   const autoSix = await build({ ...autoManual, ports: '443,2053,2083', httpPorts: '80,8080,8880' });
   check(
-    'حالت خودکار — تعداد نود متناسب با پورت‌های انتخابی',
-    autoOne.length === 1 && autoSix.length === 6 && autoSix.length === autoOne.length * 6,
+    'حالت خودکار — تعداد نود با تعداد پورت‌ها بالا نمی‌رود',
+    autoOne.length === 1 && autoSix.length === 1,
     `${autoOne.length} → ${autoSix.length}`
+  );
+
+  // کادر آدرس دستی: همهٔ قالب‌های ورودی باید یکسان پذیرفته شوند
+  const formats = [
+    '104.16.5.5',
+    '104.16.5.6:2053',
+    '104.16.5.7:2053#نام دار',
+    '[2606:4700::5]:8443',
+    '2606:4700::6',
+    'multi.example.com:2096',
+    '104.16.5.1 104.16.5.2\n104.16.5.3,104.16.5.4؛104.16.5.8',
+    '104.16.6.1-104.16.6.2',
+    '104.16.6.0/30'
+  ].join('\n');
+  const parsedFormats = parseCustomPreferredString(formats);
+  const parsedHosts = new Set([
+    ...parsedFormats.ipList.map(item => item.ip),
+    ...parsedFormats.domainList.map(item => item.domain)
+  ]);
+  check(
+    'کادر آدرس دستی — همهٔ قالب‌ها (IPv4/IPv6/دامنه/رنج/CIDR/جداکننده‌ها)',
+    ['104.16.5.5', '104.16.5.6', '104.16.5.7', '2606:4700::5', '2606:4700::6', 'multi.example.com',
+      '104.16.5.1', '104.16.5.2', '104.16.5.3', '104.16.5.4', '104.16.5.8',
+      '104.16.6.1', '104.16.6.2', '104.16.6.0', '104.16.6.1', '104.16.6.2', '104.16.6.3'].every(h => parsedHosts.has(h)),
+    `${parsedHosts.size} آدرس`
   );
 
   // حتی اگر درخواست ۵۰۰ نود بدهد، سقف سخت ۳۵۰ باید حفظ شود.
@@ -311,6 +352,86 @@ check(
   const on = generateClashConfig(links, { doh: 'yes', tcp: 'yes', udp: 'yes', customDNS: 'https://1.1.1.1/dns-query' });
   const off = generateClashConfig(links, { doh: 'no', tcp: 'no', udp: 'no', customDNS: 'https://1.1.1.1/dns-query' });
   check('کلاینت: DoH / TCP / UDP', on.includes('tcp-concurrent: true') && off.includes('tcp-concurrent: false') && off.includes('udp: false') && on.includes('udp: true'));
+}
+
+// ۶) شادوساکس AEAD — رفت‌وبرگشت واقعی با یک کلاینت مستقل SIP004
+// (رمزنگاری مستقل با node:crypto نوشته می‌شود تا پیاده‌سازی سرور جدا سنجیده شود؛
+// قبلاً aes-256-gcm کلید ۱۶ بایتی می‌ساخت و هیچ کلاینتی پاسخ نمی‌گرفت.)
+{
+  const { SsAeadSession } = await import('../src/core/shadowsocksAead.js');
+  const nodeCrypto = (await import('node:crypto')).default;
+  const evp = (password, keyLen) => {
+    const pw = Buffer.from(String(password), 'utf8');
+    let prev = Buffer.alloc(0);
+    let out = Buffer.alloc(0);
+    while (out.length < keyLen) {
+      prev = nodeCrypto.createHash('md5').update(Buffer.concat([prev, pw])).digest();
+      out = Buffer.concat([out, prev]);
+    }
+    return out.subarray(0, keyLen);
+  };
+  const subkey = (master, salt, keyLen) => Buffer.from(nodeCrypto.hkdfSync('sha1', master, salt, Buffer.from('ss-subkey'), keyLen));
+  const seal = (key, nonce, data) => {
+    const c = nodeCrypto.createCipheriv(`aes-${key.length * 8}-gcm`, key, nonce, { authTagLength: 16 });
+    return Buffer.concat([c.update(data), c.final(), c.getAuthTag()]);
+  };
+  const open = (key, nonce, data) => {
+    const d = nodeCrypto.createDecipheriv(`aes-${key.length * 8}-gcm`, key, nonce, { authTagLength: 16 });
+    d.setAuthTag(data.subarray(data.length - 16));
+    return Buffer.concat([d.update(data.subarray(0, data.length - 16)), d.final()]);
+  };
+  const inc = (n) => { for (let i = 0; i < n.length; i++) { n[i] = (n[i] + 1) & 0xff; if (n[i] !== 0) break; } };
+  const clientEncode = (password, cipher, chunk) => {
+    const keyLen = cipher === 'aes-256-gcm' ? 32 : 16;
+    const master = evp(password, keyLen);
+    const salt = nodeCrypto.randomBytes(keyLen);
+    const key = subkey(master, salt, keyLen);
+    const nonce = Buffer.alloc(12);
+    const len = Buffer.from([chunk.length >> 8, chunk.length & 0xff]);
+    const lenCt = seal(key, nonce, len); inc(nonce);
+    const payCt = seal(key, nonce, Buffer.from(chunk)); inc(nonce);
+    return { bytes: Buffer.concat([salt, Buffer.from(lenCt), Buffer.from(payCt)]), master, keyLen };
+  };
+  const clientDecode = (master, keyLen, payload) => {
+    const salt = payload.subarray(0, keyLen);
+    const rest = payload.subarray(keyLen);
+    const key = subkey(master, salt, keyLen);
+    const nonce = Buffer.alloc(12);
+    const len = open(key, nonce, rest.subarray(0, 18)); inc(nonce);
+    const size = (len[0] << 8) | len[1];
+    return Buffer.from(open(key, nonce, rest.subarray(18, 18 + size + 16))).toString();
+  };
+  const payload = Buffer.concat([Buffer.from([3, 11]), Buffer.from('example.com'), Buffer.from([1, 187]), Buffer.from('ping')]);
+  let ssOk = true;
+  for (const cipher of ['aes-128-gcm', 'aes-256-gcm']) {
+    const { bytes, master, keyLen } = clientEncode('ss-secret', cipher, payload);
+    const server = await SsAeadSession.create('ss-secret', cipher);
+    const plain = await server.pushIncoming(new Uint8Array(bytes));
+    const reply = await server.encodeOutgoing(new TextEncoder().encode('HTTP/1.1 204 No Content'));
+    if (!plain || !Buffer.from(plain).equals(payload)) ssOk = false;
+    if (clientDecode(master, keyLen, Buffer.from(reply)) !== 'HTTP/1.1 204 No Content') ssOk = false;
+  }
+  check('شادوساکس AEAD — رفت‌وبرگشت aes-128-gcm و aes-256-gcm با کلاینت SIP004', ssOk);
+
+  const ssLinks = await build({ ev: 'no', et: 'no', ex: 'no', es: 'yes', ssmethod: 'aes-256-gcm', sspass: 'ss-secret' });
+  // URL استاندارد برای schemeهای غیر‌ویژه، query را جدا نمی‌کند؛ دستی می‌خوانیم.
+  const ssPluginOf = (link) => {
+    const q = link.indexOf('?');
+    const query = q > -1 ? link.slice(q + 1).split('#')[0] : '';
+    return new URLSearchParams(query).get('plugin') || '';
+  };
+  const ssUserOf = (link) => {
+    const body = link.slice(5);
+    const at = body.indexOf('@');
+    return Buffer.from(body.slice(0, at), 'base64').toString();
+  };
+  check(
+    'شادوساکس — قالب SIP002 با v2ray-plugin و پورت/میزبان درست',
+    ssLinks.length > 0 &&
+      ssLinks.every(l => l.startsWith('ss://')) &&
+      ssLinks.every(l => ssUserOf(l) === 'aes-256-gcm:ss-secret') &&
+      ssLinks.every(l => ssPluginOf(l).startsWith('v2ray-plugin;tls;') && ssPluginOf(l).includes(';host=') && ssPluginOf(l).includes(';path='))
+  );
 }
 
 const failed = results.filter(r => !r.pass);

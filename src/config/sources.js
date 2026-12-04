@@ -12,6 +12,9 @@
 
 const RAW = 'https://raw.githubusercontent.com/';
 const raw = path => RAW + path;
+// مخزن آینهٔ عمومی لبه (دامنه/IP/EIP/پروکسی)؛ بالا تعریف می‌شود تا فهرست‌های
+// با بازده بالا و رجیستری اسکنر هم بتوانند از آن استفاده کنند.
+const EDGE_MIRROR_BASE = 'https://raw.githubusercontent.com/panel-zeus/Z-E-U-S/main/';
 
 // نوع فید:
 //   socks5 → همهٔ خطوط پروکسی SOCKS5 هستند
@@ -168,7 +171,10 @@ export const HIGH_YIELD_PROXY_SOURCES = [
   'proxygenerator1/ProxyGenerator/main/MostStable/http.txt',
   'monosans/proxy-list/main/proxies/http.txt',
   'zloi-user/hideip.me/main/http.txt'
-].map(raw);
+].map(raw).concat([
+  // فهرست تازهٔ مخزن آینه (socks5:// و http:// در یک فایل) — بالاترین بازده
+  EDGE_MIRROR_BASE + 'proxy/ALL.txt'
+]);
 
 // ---------------------------------------------------------------------------
 // فیدهای کشوری
@@ -210,8 +216,6 @@ export const COUNTRY_META = {
 // ech_dom.txt (دامنه‌های دارای ECH)، proxy/<CC>.txt (پروکسی هر کشور) و
 // proxy_vip/<CC>.txt (پروکسی VIP هر کشور، فهرستش در vip-list).
 // ============================================================================
-const EDGE_MIRROR_BASE = 'https://raw.githubusercontent.com/panel-zeus/Z-E-U-S/main/';
-
 export const EDGE_MIRROR_SOURCES = {
   ipv4: EDGE_MIRROR_BASE + 'ips.txt',
   ipv6: EDGE_MIRROR_BASE + 'ip6.txt',
@@ -303,6 +307,7 @@ export const RESIDENTIAL_SOURCES = [];
 // رجیستری یکپارچه فیدها — همین فهرست در /api/scanner/sources هم برگردانده می‌شود
 // ---------------------------------------------------------------------------
 export const PROXY_FEED_REGISTRY = [
+  { url: EDGE_MIRROR_BASE + 'proxy/ALL.txt', kind: 'mixed', scope: 'global' },
   ...SOCKS5_FEEDS.map(path => ({ url: raw(path), kind: 'socks5', scope: 'global' })),
   ...HTTP_FEEDS.map(path => ({ url: raw(path), kind: 'http', scope: 'global' })),
   ...MIXED_FEEDS.map(path => ({ url: raw(path), kind: 'mixed', scope: 'global' })),
@@ -363,12 +368,22 @@ export const DOMAIN_CANDIDATE_SOURCES = [
 ];
 
 // Proxy-IP های آمادهٔ عبور از کلادفلر (BPB-style) — لیست خودبه‌روز
+// فهرست تازهٔ مخزن آینه اول می‌آید (خطوط socks5://ip:port و http://ip:port)
+// و فیدهای IPDB به‌عنوان پشتیبان می‌مانند؛ اسکنر هر دو قالب را می‌خواند.
 export const PROXY_IP_SOURCES = [
+  EDGE_MIRROR_BASE + 'proxy/ALL.txt',
   'https://raw.githubusercontent.com/ymyuuu/IPDB/main/BestProxy/bestproxy.txt',
   'https://raw.githubusercontent.com/ymyuuu/IPDB/main/BestProxy/bestproxy&country.txt',
-  'https://raw.githubusercontent.com/ymyuuu/IPDB/main/proxy.txt',
-  'https://raw.githubusercontent.com/panel-zeus/Z-E-U-S/main/proxy/ALL.txt'
+  'https://raw.githubusercontent.com/ymyuuu/IPDB/main/proxy.txt'
 ];
+
+// پروکسی‌های تفکیک‌شدهٔ کشوری مخزن آینه (proxy/CC.txt و proxy_vip/CC.txt).
+// همین آدرس‌ها در buildCountryFeeds و رجیستری اسکنر هم استفاده می‌شوند.
+export const PROXY_IP_COUNTRY_SOURCES = (() => {
+  const map = {};
+  for (const cc of EDGE_VIP_COUNTRIES) map[cc] = [vipFeed(cc), proxyFeed(cc)];
+  return map;
+})();
 
 // ============================================================================
 // منابع ترجیحی داخلی لبهٔ کلادفلر، برای وقتی که هیچ تنظیمی نشده است
@@ -475,7 +490,8 @@ export const CFNEW_DOMAIN_SOURCES = [
   EDGE_MIRROR_BASE + 'ech_dom.txt'
 ];
 
-// ProxyIP های آماده (备用地址 cfnew + فیدهای VIP خود Z-E-U-S)
+// ProxyIP های آماده (备用地址 cfnew + فیدهای VIP مخزن آینه)
+// فهرست تازه اول می‌آید تا خروجی اسکنر با آخرین دادهٔ مخزن همگام باشد.
 export const CFNEW_PROXYIP_SOURCES = [
   EDGE_MIRROR_BASE + 'proxy/ALL.txt',
   'https://raw.githubusercontent.com/ymyuuu/IPDB/main/BestProxy/bestproxy.txt',

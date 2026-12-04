@@ -1052,6 +1052,11 @@ export async function handleWebSocketUpgrade(request, env, ctx, globalCfg, allUs
   let isDnsSession = false;
   let detectedProto = null;
   let matchedUserObj = null;
+  // بافر تشخیص اولیه: بعضی کلاینت‌ها salt شادوساکس (یا هدر پروتکل) را در دو
+  // فریم وب‌سوکت جدا می‌فرستند. قبلاً فریم اول با طول کم دور ریخته می‌شد و آن
+  // اتصال هیچ‌وقت برقرار نمی‌شد (نود در آن کلاینت بدون پینگ می‌ماند).
+  let probeBuffer = new Uint8Array(0);
+  const PROBE_BUFFER_LIMIT = 64 * 1024;
   let sessionBytes = 0;
   let draining = false;
   let closed = false;
@@ -1136,6 +1141,16 @@ export async function handleWebSocketUpgrade(request, env, ctx, globalCfg, allUs
   };
 
   // ---- Shadowsocks AEAD: فهرست رمزهای ممکن برای یافتن کاربر درست ----
+  // کاربر غیرفعال/منقضی/تمام‌حجم هیچ‌وقت کاندید نمی‌شود؛ قبلاً رمز او پذیرفته
+  // می‌شد و فقط بررسی سهمیه در مسیر VLESS/Trojan انجام می‌گرفت.
+  function ssUserEligible(u) {
+    if (!u) return false;
+    if (u.enabled === false) return false;
+    if (u.dataLimitGb > 0 && u.usedBytes >= u.dataLimitGb * 1073741824) return false;
+    if (u.expireAt > 0 && Date.now() > u.expireAt) return false;
+    return true;
+  }
+
   function ssCandidates() {
     const list = [];
     const seen = new Set();
@@ -1145,15 +1160,20 @@ export async function handleWebSocketUpgrade(request, env, ctx, globalCfg, allUs
       seen.add(key);
       list.push({ pw: key, user });
     };
+    const adminUser = { id: allUsers[0]?.id || null, username: 'admin', uuid: adminUuid, config: globalCfg };
+    const adminPass = String(globalCfg.sspass || adminUuid || '');
+    // مسیر ساب‌لینک رمز شادوساکس را در ?sspass می‌گذارد؛ با همان یک کاندید
+    // کاربر دقیق پیدا می‌شود و لازم نیست برای هر اتصال همهٔ کاربران آزموده شوند.
     const qp = (reqUrl.searchParams.get('sspass') || '').trim();
-    if (qp) push(qp, allUsers.find(u => (u.config?.sspass || u.uuid) === qp) || null);
-    allUsers.slice(0, 24).forEach(u => push(u.config?.sspass || u.uuid, u));
-    if (adminUuid) {
-      push(
-        globalCfg.sspass || adminUuid,
-        { id: allUsers[0]?.id || null, username: 'admin', uuid: adminUuid, config: globalCfg }
-      );
+    if (qp) {
+      const hit = allUsers.find(u => ssUserEligible(u) && (String(u.config?.sspass || u.uuid) === qp));
+      if (hit) push(qp, hit);
+      else if (adminUuid && adminPass === qp) push(qp, adminUser);
+      if (list.length) return list;
     }
+    // بدون پارامتر (لینک‌های قدیمی): تا سقف امن CPU، کاربران مجاز بررسی می‌شوند
+    allUsers.filter(ssUserEligible).slice(0, 40).forEach(u => push(u.config?.sspass || u.uuid, u));
+    if (adminUuid) push(adminPass, adminUser);
     return list;
   }
 
@@ -1191,6 +1211,16 @@ export async function handleWebSocketUpgrade(request, env, ctx, globalCfg, allUs
         async write(chunk) {
           if (closed) return;
           let data = toUint8Array(chunk);
+          // تا وقتی پروتکل/رمز کاربر تشخیص داده نشده، فریم‌ها تجمیع می‌شوند؛
+          // این کار هم قاب‌های ناقص شادوساکس و هم هدرهای دو تکه‌ای را پوشش می‌دهد.
+          if (!detectedProto && !remoteState.ssDecode && !remoteState.socket) {
+            const merged = new Uint8Array(probeBuffer.length + data.length);
+            merged.set(probeBuffer, 0);
+            merged.set(data, probeBuffer.length);
+            probeBuffer = merged;
+            data = probeBuffer;
+            if (probeBuffer.length > PROBE_BUFFER_LIMIT) return closeTransport();
+          }
           // شادوساکس AEAD: ورودی کلاینت رمزشده است
           if (remoteState.ssDecode) {
             try {

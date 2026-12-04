@@ -17,6 +17,7 @@ const MODULE_ORDER = [
   'src/config/edgeDomains.js',
   'src/config/sources.js',
   'src/config/ipPool.js',
+  'src/config/domainPool.js',
   'src/config/defaults.js',
   'src/config/presets.js',
   'src/ui/pwaIconsData.js',
