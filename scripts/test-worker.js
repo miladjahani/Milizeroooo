@@ -781,13 +781,10 @@ async function runTests() {
       ? authedAdminHtml.slice(usersPanelStart, usersPanelEnd)
       : '';
     assert.ok(
-      usersPanelHtml.includes('id="presetDeck"') &&
-      usersPanelHtml.includes('data-act="open-tg-proxy"') &&
-      !usersPanelHtml.includes('quick-orb-bar') &&
-      !usersPanelHtml.includes('data-act="open-backup"') &&
-      authedAdminHtml.includes("'multi-location'") &&
-      authedAdminHtml.includes('function renderPresetDeck'),
-      'تب کاربران باید نوار کارت‌های برچسب‌دار پریست‌ها (presetDeck) و دکمهٔ متنی پروکسی تلگرام داشته باشد و دکمهٔ بکاپ از آن حذف شده باشد'
+      usersPanelHtml.includes('preset-orb-btn orb-tg-proxy') &&
+      usersPanelHtml.includes('data-preset="multi-location"') &&
+      !usersPanelHtml.includes('data-act="open-backup"'),
+      'تب کاربران باید پروکسی تلگرام را به‌صورت دکمهٔ گرد کنار پریست‌ها داشته باشد و دکمهٔ بکاپ از آن حذف شده باشد'
     );
     assert.ok(
       authedAdminHtml.includes('#backupModal .modal-card') &&
