@@ -739,7 +739,7 @@ async function runTests() {
       authedAdminHtml.includes('data-act="open-tg-proxy"') &&
       authedAdminHtml.includes('data-act="quick-preset-user"') &&
       authedAdminHtml.includes('mili-select-wrap'),
-      'تب کاربران باید دکمهٔ پروکسی تلگرام، کارت‌های ساخت سریع کاربر و لیست‌های کشویی درون‌برنامه‌ای را داشته باشد'
+      'تب کاربران باید دکمهٔ پروکسی تلگرام، دکمه‌های گرد نورانی ساخت سریع کاربر و لیست‌های کشویی درون‌برنامه‌ای را داشته باشد'
     );
     assert.ok(
       authedAdminHtml.includes('id="updateAlert"') &&
@@ -789,10 +789,9 @@ async function runTests() {
     assert.ok(
       authedAdminHtml.includes('#backupModal .modal-card') &&
       authedAdminHtml.includes('#helpModal .help-card') &&
-      authedAdminHtml.includes('.uf-shell') &&
-      authedAdminHtml.includes('.uf-rail-actions') &&
-      authedAdminHtml.includes('.uf-tab.is-active'),
-      'پنجره‌های بکاپ/راهنما باید استایل فشردهٔ موبایل و پنجرهٔ کاربر ریل تب‌های برچسب‌دار داشته باشد'
+      authedAdminHtml.includes('#createModal .form-tabs') &&
+      authedAdminHtml.includes('grid-template-columns: repeat(3, minmax(0, 1fr))'),
+      'پنجره‌های بکاپ/راهنما باید استایل فشردهٔ موبایل و تب‌های هم‌اندازهٔ فریز داشته باشند'
     );
     console.log('  ✓ تست ۸ (حذف مسیرهای قدیمی پروکسی تلگرام و پاسخ API مدیریت پروکسی WEB): موفق');
     // تست ۹: بررسی دکمه بکاپ در هدرهای پنل ادمین و صفحه وضعیت کاربر + تست Export/Import بکاپ
