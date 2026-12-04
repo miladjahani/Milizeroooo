@@ -43,7 +43,7 @@ import {
 
 export const BRAND_NAME = 'miliconfig';
 export const BRAND_UPPER = 'MILICONFIG';
-export const VERSION = 'v3.19.1';
+export const VERSION = 'v3.19.2';
 export const DEFAULT_ADMIN_UUID = '351c9981-04b6-4103-aa4b-864aa9c91469';
 
 // سقف سخت تعداد نودهای هر ساب‌لینک؛ حالت خودکار هم بیشتر از این نود نمی‌سازد.
@@ -545,6 +545,16 @@ export const PLACEMENT_REGIONS = [
 
 export const MULTI_PLACEMENT_COLOS = PLACEMENT_REGIONS.map(item => item.colo);
 
+// کشورهایی که دامنهٔ رسمی ProxyIP آن‌ها واقعاً وجود دارد (بازبینی دسامبر ۲۰۲۶
+// با DNS). دامنهٔ کشورهای غایب (مثل TR/AE/AT/UA/VN/TH/ID/MX) NXDOMAIN است؛
+// نودی که با برچسب آن‌ها ساخته شود یا وصل نمی‌شد یا خروجی کشور دیگری می‌داد،
+// پس این کشورها دیگر به‌عنوان «لوکیشن ثابت» ساخته نمی‌شوند و فقط از استخر
+// تأییدشدهٔ کشوری (خروجی تست‌شده با trace) سرو می‌شوند.
+export const PROXYIP_LIVE_CODES = new Set([
+  'AU', 'BR', 'CA', 'CH', 'DE', 'FI', 'FR', 'GB', 'HK', 'IN',
+  'JP', 'KR', 'NL', 'PL', 'RU', 'SE', 'SG', 'US'
+]);
+
 export const PROXYIP_REGIONS = [
   { code: 'DE', country: 'DE', flag: '🇩🇪', name: 'آلمان', host: 'ProxyIP.DE.CMLiussss.net' },
   { code: 'NL', country: 'NL', flag: '🇳🇱', name: 'هلند', host: 'ProxyIP.NL.CMLiussss.net' },
@@ -552,17 +562,19 @@ export const PROXYIP_REGIONS = [
   { code: 'FR', country: 'FR', flag: '🇫🇷', name: 'فرانسه', host: 'ProxyIP.FR.CMLiussss.net' },
   { code: 'FI', country: 'FI', flag: '🇫🇮', name: 'فنلاند', host: 'ProxyIP.FI.CMLiussss.net' },
   { code: 'PL', country: 'PL', flag: '🇵🇱', name: 'لهستان', host: 'ProxyIP.PL.CMLiussss.net' },
-  { code: 'TR', country: 'TR', flag: '🇹🇷', name: 'ترکیه', host: 'ProxyIP.TR.CMLiussss.net' },
   { code: 'IAD', country: 'US', flag: '🇺🇸', name: 'ایالات متحده شرق', host: 'ProxyIP.US.CMLiussss.net' },
   { code: 'LAX', country: 'US', flag: '🇺🇸', name: 'ایالات متحده غرب', host: 'ProxyIP.US.CMLiussss.net' },
   { code: 'SE', country: 'SE', flag: '🇸🇪', name: 'سوئد', host: 'ProxyIP.SE.CMLiussss.net' },
   { code: 'CH', country: 'CH', flag: '🇨🇭', name: 'سوئیس', host: 'ProxyIP.CH.CMLiussss.net' },
   { code: 'CA', country: 'CA', flag: '🇨🇦', name: 'کانادا', host: 'ProxyIP.CA.CMLiussss.net' },
-  { code: 'AE', country: 'AE', flag: '🇦🇪', name: 'امارات', host: 'ProxyIP.AE.CMLiussss.net' },
   { code: 'SG', country: 'SG', flag: '🇸🇬', name: 'سنگاپور', host: 'ProxyIP.SG.CMLiussss.net' },
   { code: 'JP', country: 'JP', flag: '🇯🇵', name: 'ژاپن', host: 'ProxyIP.JP.CMLiussss.net' },
   { code: 'KR', country: 'KR', flag: '🇰🇷', name: 'کره جنوبی', host: 'ProxyIP.KR.CMLiussss.net' },
   { code: 'HK', country: 'HK', flag: '🇭🇰', name: 'هنگ‌کنگ', host: 'ProxyIP.HK.CMLiussss.net' },
+  { code: 'AU', country: 'AU', flag: '🇦🇺', name: 'استرالیا', host: 'ProxyIP.AU.CMLiussss.net' },
+  { code: 'BR', country: 'BR', flag: '🇧🇷', name: 'برزیل', host: 'ProxyIP.BR.CMLiussss.net' },
+  { code: 'IN', country: 'IN', flag: '🇮🇳', name: 'هند', host: 'ProxyIP.IN.CMLiussss.net' },
+  { code: 'RU', country: 'RU', flag: '🇷🇺', name: 'روسیه', host: 'ProxyIP.RU.CMLiussss.net' },
   { code: 'Oracle', country: '', flag: '☁️', name: 'دیتاسنتر اوراکل', host: 'ProxyIP.Oracle.CMLiussss.net' },
   { code: 'DigitalOcean', country: '', flag: '🌊', name: 'دیجیتال‌اوشن', host: 'ProxyIP.DigitalOcean.CMLiussss.net' },
   { code: 'Vultr', country: '', flag: '🦅', name: 'ولتر کلود', host: 'ProxyIP.Vultr.CMLiussss.net' },
@@ -587,7 +599,9 @@ export function proxyIpCodeForPlacement(colo = '') {
     return placement.colo === 'SJC' ? 'LAX' : 'IAD';
   }
   const region = PROXYIP_BY_COUNTRY.get(placement.country);
-  return region ? region.code : DEFAULT_PROXYIP_REGION;
+  // کشوری که دامنهٔ ProxyIP ندارد (مثل AE برای Colo دبی) باید بدون ProxyIP و
+  // مستقیم از همان لبه سرو شود؛ ساختن دامنهٔ ناموجود باعث قطعی نود می‌شد.
+  return region && isProxyIpHostLive(region.code) ? region.code : '';
 }
 
 export const PROXYIP_FALLBACKS = [
@@ -607,9 +621,7 @@ export function getPlacementRegion(value = '') {
 // مثلاً US در ردیف‌های IAD/LAX و GB در ردیف UK تعریف شده است.
 const PROXYIP_CODE_ALIASES = {
   gb: 'uk',
-  us: 'iad',
-  ae: 'ae',
-  tr: 'tr'
+  us: 'iad'
 };
 
 export function getProxyIpRegion(value = '') {
@@ -674,9 +686,18 @@ export function normalizeProxyMultiRegions(value = '') {
   return out.length ? out.join(',') : CONFIG_DEFAULTS.proxyMultiRegions;
 }
 
+// آیا ProxyIP رسمی این کد کشوری واقعاً وجود دارد؟ کدهای ناموجود نباید هیچ
+// نودی با برچسب آن کشور بسازند (نه در لوکیشن، نه در مولتی‌لوکیشن، نه در ساب کشور).
+export function isProxyIpHostLive(code = '') {
+  const item = getProxyIpRegion(code);
+  if (!item) return false;
+  if (!item.country) return true; // دیتاسنتر/سرورهای ویژه کشور ثابت ندارند
+  return PROXYIP_LIVE_CODES.has(String(item.country).toUpperCase());
+}
+
 export function proxyIpHostForCode(code = '') {
   const item = getProxyIpRegion(code);
-  return item ? `${item.host}:443` : '';
+  return item && isProxyIpHostLive(item.code) ? `${item.host}:443` : '';
 }
 
 // پاسخ به proxyip=auto: Colo همان درخواست را می‌گیرد؛ اگر در محیط تست
@@ -693,7 +714,8 @@ export function resolveProxyIpValue(value = '', colo = '') {
   const legacyColo = first.match(/^ProxyIP\.([A-Za-z]{3})\.CMLiussss\.net(?::(\d+))?$/i);
   if (legacyColo && !getProxyIpRegion(legacyColo[1]) && getPlacementRegion(legacyColo[1])) {
     const port = legacyColo[2] || '443';
-    return `ProxyIP.${proxyIpCodeForPlacement(legacyColo[1])}.CMLiussss.net:${port}`;
+    const mapped = proxyIpCodeForPlacement(legacyColo[1]);
+    return mapped ? `ProxyIP.${mapped}.CMLiussss.net:${port}` : '';
   }
   return first;
 }

@@ -60,11 +60,11 @@ import {
   normalizeNodeHost,
   parseAddressAndPort
 } from '../core/utils.js';
-import { NEXUS_COUNTRY_PROXY_BASE, NEXUS_IPV4_SOURCES } from '../config/sources.js';
+import { EDGE_VIP_COUNTRIES, NEXUS_COUNTRY_PROXY_BASE, NEXUS_IPV4_SOURCES } from '../config/sources.js';
 import { IPV6_POOL, IP_POOL } from '../config/ipPool.js';
 import { DOMAIN_POOL } from '../config/domainPool.js';
 import { verifyCountryProxies } from '../core/proxyGeo.js';
-import { loadGlobalConfig } from '../db/d1.js';
+import { loadCountryProxyPool, loadGlobalConfig, saveCountryProxyPool } from '../db/d1.js';
 import { getEdgePool, pickFromPool } from '../core/edgePool.js';
 import {
   generateClashConfig,
@@ -630,12 +630,14 @@ export function buildLocationSourceList(proxyPool = [], cfg = {}, fallbackHost =
     const verifiedGroup = group.filter(item => item.unverified !== true);
     const pickFrom = verifiedGroup.length ? verifiedGroup : group;
     const picked = pickFrom[(bucket + i) % pickFrom.length];
+    // پروکسی تأییدنشده هرگز برچسب کشور نمی‌گیرد؛ وگرنه نام/پرچم نود کشور A را
+    // نشان می‌داد در حالی که خروجی واقعی جای دیگری بود (لوکیشن ثابت نبود).
+    const trusted = picked.unverified !== true;
     out.push({
       ip: addressPool[(i * stride) % addressPool.length],
-      // «?» یعنی پروکسی تأییدشده نبود (کشورش با برچسب نخواند یا هیچ پروکسی سالمی نبود)
-      isp: `Loc-${picked.country || 'CF'}${picked.unverified ? '?' : ''}`,
-      country: picked.country || '',
-      unverified: picked.unverified === true,
+      isp: trusted ? `Loc-${picked.country || 'CF'}` : 'Loc-Relay',
+      country: trusted ? (picked.country || '') : '',
+      unverified: !trusted,
       proxy: picked.proxy
     });
   }
@@ -999,10 +1001,10 @@ export async function refreshCountryProxyPool(env, code) {
   for (const item of found) {
     if (!item.proxy || candidates.includes(item.proxy)) continue;
     candidates.push(item.proxy);
-    if (candidates.length >= 16) break;
+    if (candidates.length >= 10) break;
   }
   const results = await verifyCountryProxies(candidates, {
-    need: 8,
+    need: 6,
     timeoutMs: 2000,
     deadline: Date.now() + 8000
   });
@@ -2714,8 +2716,15 @@ async function fetchNexusCleanIps() {
 }
 
 // لیست ProxyIP کشور انتخاب‌شده؛ اگر p دستی با کشور انتخابی هم‌خوان باشد همان
-// دستی حفظ می‌شود، وگرنه منبع معتبر همان کشور جایگزین می‌شود.
-export async function resolveCountryEgressProxies(code = '', cfg = {}) {
+// دستی حفظ می‌شود، وگرنه فقط منبعی جایگزین می‌شود که خروجی همان کشور را
+// واقعاً تضمین کند:
+//   ۱) دامنهٔ رسمی ProxyIP همان کشور (اگر وجود داشته باشد)
+//   ۲) استخر تأییدشدهٔ کشوری در D1 (با trace کلادفلر تست شده)
+//   ۳) تأیید زندهٔ فیدهای VIP/کشوری همان کشور
+// اگر هیچ‌کدام نبود، عمداً هیچ مسیری تحمیل نمی‌شود؛ قبلاً یک دامنهٔ ناموجود
+// (ProxyIP.XX.CMLiussss.net) ساخته می‌شد که یا وصل نمی‌شد یا خروجی کشور دیگری
+// می‌داد و باعث می‌شد لوکیشن نودها ثابت نباشد.
+export async function resolveCountryEgressProxies(code = '', cfg = {}, env = null) {
   const cc = String(code || '').toUpperCase();
   if (!/^[A-Z]{2}$/.test(cc)) return { code: cc, proxies: [], source: 'none' };
   const explicit = splitProxyIpList(cfg.p);
@@ -2726,32 +2735,74 @@ export async function resolveCountryEgressProxies(code = '', cfg = {}) {
     });
     if (matches.length) return { code: cc, proxies: matches, source: 'p' };
   }
+  const proxies = [];
+  const seen = new Set();
+  const push = value => {
+    const host = String(value || '').trim();
+    if (!host || seen.has(host)) return;
+    seen.add(host);
+    proxies.push(host);
+  };
+
+  // ۱) دامنهٔ رسمی همان کشور — proxyIpHostForCode برای کشورهای بدون دامنه '' می‌دهد
   const staticRow = getProxyIpRegion(cc);
   const staticHost = staticRow && String(staticRow.country).toUpperCase() === cc
     ? proxyIpHostForCode(staticRow.code)
     : '';
-  // موتور cfnew از ردیف‌های رسمی خودش استفاده می‌کند؛ فایل‌های کشوری Nexus
-  // فقط وقتی خوانده می‌شوند که کاربر موتور Nexus را انتخاب کرده باشد.
+  if (staticHost) push(staticHost);
+
   const dynamic = String(cfg.sourceEngine || '').toLowerCase() === 'nexus'
     ? await fetchNexusCountryProxies(cc)
     : [];
-  // حتی اگر منبع کشوری در دسترس نباشد، یک دامنهٔ ProxyIP با همان کد کشور
-  // ساخته می‌شود تا خروجی همهٔ نودها در یک کشور بماند و برچسب کشور دروغین نشود.
-  const generic = `ProxyIP.${cc}.CMLiussss.net:443`;
-  const proxies = [];
-  const seen = new Set();
-  for (const value of [...dynamic, staticHost, generic]) {
-    if (!value || seen.has(value)) continue;
-    seen.add(value);
-    proxies.push(value);
-    if (proxies.length >= 4) break;
+  for (const value of dynamic) push(value);
+
+  // ۲) استخر تأییدشدهٔ D1 (سریع و بدون تست مجدد؛ با کرون تازه می‌شود)
+  if (env && proxies.length < 4) {
+    try {
+      const stored = await loadCountryProxyPool(env, cc);
+      for (const item of stored) {
+        if (item.unverified) continue;
+        push(item.proxy);
+        if (proxies.length >= 4) break;
+      }
+    } catch (_e) {}
   }
+
+  // ۳) تأیید زنده فقط برای کشورهای VIP که دامنهٔ رسمی ندارند و استخر ذخیره‌شده
+  // هم خالی است؛ نتیجه در D1 ذخیره می‌شود تا درخواست‌های بعدی تست نشوند.
+  if (env && proxies.length === 0 && EDGE_VIP_COUNTRIES.includes(cc)) {
+    const urls = (COUNTRY_PROXY_SOURCES[cc]?.urls || []).join(',');
+    if (urls) {
+      try {
+        const verified = await getVerifiedCountryProxies(cc, urls, {
+          need: 2,
+          verify: true,
+          deadline: Date.now() + 2000,
+          env
+        });
+        for (const item of verified) {
+          if (item.unverified) continue;
+          push(item.proxy);
+          if (proxies.length >= 4) break;
+        }
+      } catch (_e) {}
+    }
+  }
+
   return {
     code: cc,
     proxies,
-    source: dynamic.length ? 'nexus' : staticHost ? 'cfnew' : proxies.length ? 'cfnew-generic' : 'none'
+    source: dynamic.length ? 'nexus' : staticHost ? 'cfnew' : proxies.length ? 'country-pool' : 'none'
   };
 }
+
+// کشورهایی که استخر تأییدشده‌شان باید در D1 تازه بماند: کشورهای حالت MULTI
+// (که فقط از استخر سرو می‌شوند) و کشورهای VIP بدون ProxyIP رسمی. کشورهای دارای
+// دامنهٔ رسمی نیازی به استخر ندارند، پس در صف تازه‌سازی نیستند.
+export const COUNTRY_POOL_REFRESH_CODES = [...new Set([
+  ...MULTI_COUNTRY_CODES,
+  ...EDGE_VIP_COUNTRIES.filter(code => !proxyIpHostForCode(code))
+])];
 
 // کش فهرست آی‌پی‌های ترجیحی (اپراتوری): این فهرست از شبکه خوانده می‌شود و
 // بدون کش، با هر بار خواندن ساب‌لینک آدرس نودها عوض می‌شد (پرش آی‌پی در کلاینت).
@@ -2957,18 +3008,16 @@ export async function generateUserNodesList(userOrConfig, workerHost, queryOverr
   const egressCountryMode = Boolean(countryFilter && countryFilter !== 'MULTI');
   let egressCountrySource = '';
   if (egressCountryMode) {
-    const resolved = await resolveCountryEgressProxies(countryFilter, cfg);
+    const resolved = await resolveCountryEgressProxies(countryFilter, cfg, queryOverrides.env || null);
     if (resolved.proxies.length) {
       cfg.sb = 'yes';
       cfg.proxyMode = 'manual_proxyip';
       cfg.p = resolved.proxies.join(',');
       cfg.egressCountry = countryFilter;
       egressCountrySource = resolved.source;
-    } else {
-      // هیچ ProxyIP قابل‌اعتمادی برای این کشور نداریم؛ به‌جای نام‌گذاری
-      // دروغین، تنظیم دستی p و نام کشور را حفظ می‌کنیم.
-      cfg.egressCountry = countryFilter;
     }
+    // اگر هیچ مسیر تأییدشده‌ای برای آن کشور نبود، هیچ کشوری تحمیل نمی‌شود:
+    // نودها با لوکیشن واقعی خودشان ساخته می‌شوند تا نام نود دروغ نباشد.
   }
   // Placement/ProxyIP فقط مسیر و نام نودها را عوض می‌کند؛ منبع Address همچنان
   // از منابع موتور (cfnew/Nexus)، دامنه‌ها و آدرس‌های دستی می‌آید و دست نمی‌خورد.

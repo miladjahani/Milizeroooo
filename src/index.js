@@ -20,6 +20,7 @@ import { handleWebSocketUpgrade, handleXhttpPostRequest } from './core/runtime.j
 import { warmEdgePool } from './core/edgePool.js';
 import { autoUpdateIfEnabled } from './core/updater.js';
 import {
+  COUNTRY_POOL_REFRESH_CODES,
   MULTI_COUNTRY_CODES,
   generateUserNodesList,
   handleSubscriptionResponse,
@@ -92,12 +93,17 @@ export default {
       } catch (e) {
         results.push({ update: { skipped: 'error', message: e?.message || String(e) } });
       }
-      // چرخش هوشمند ۲ کشور در هر نوبت کرون تا سقف ۵۰ درخواست فرعی کلودفلر هرگز شکسته نشود
-      const slot = Math.floor(Date.now() / (10 * 60 * 1000)) % Math.max(1, MULTI_COUNTRY_CODES.length);
-      const batchCodes = [
-        MULTI_COUNTRY_CODES[slot % MULTI_COUNTRY_CODES.length],
-        MULTI_COUNTRY_CODES[(slot + 1) % MULTI_COUNTRY_CODES.length]
-      ].filter(Boolean);
+      // چرخش هوشمند ۳ کشور در هر نوبت کرون تا سقف ۵۰ درخواست فرعی کلودفلر هرگز
+      // شکسته نشود. فهرست شامل کشورهای MULTI و همهٔ کشورهای VIP بدون ProxyIP رسمی
+      // است تا سابلینک کشوری آن‌ها همیشه استخر خروجی تأییدشده داشته باشد و
+      // لوکیشن نودها ثابت بماند.
+      const refreshCodes = COUNTRY_POOL_REFRESH_CODES.length
+        ? COUNTRY_POOL_REFRESH_CODES
+        : MULTI_COUNTRY_CODES;
+      const slot = Math.floor(Date.now() / (10 * 60 * 1000)) % Math.max(1, refreshCodes.length);
+      const batchCodes = [0, 1, 2]
+        .map(offset => refreshCodes[(slot + offset) % refreshCodes.length])
+        .filter(Boolean);
       for (const code of batchCodes) {
         try {
           results.push(await refreshCountryProxyPool(env, code));

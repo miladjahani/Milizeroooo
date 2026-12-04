@@ -346,6 +346,29 @@ check(
   check('حالت کشور ثابت (پیش‌فرض) دست‌نخورده', countryHosts.length > 0 && new Set(countryHosts).size >= 1);
 }
 
+// ۴-ب) لوکیشن ثابت: کشور دارای ProxyIP رسمی باید از مسیر همان کشور برود و
+// کشور بدون دامنهٔ رسمی هرگز دامنهٔ ناموجود نسازد (قبلاً ساب ترکیه به
+// ProxyIP.TR.CMLiussss.net اشاره می‌کرد که NXDOMAIN است و خروجی کشور دیگری بود).
+{
+  const deLinks = await build({}, { country: 'DE' });
+  check(
+    'ساب کشور با ProxyIP رسمی — مسیر همان کشور',
+    deLinks.length > 0 && deLinks.every(l =>
+      decodeURIComponent(parseLink(l).searchParams.get('path') || '').includes('proxyip=ProxyIP.DE.CMLiussss.net:443')),
+    `${deLinks.length} نود`
+  );
+  const trLinks = await build({}, { country: 'TR' });
+  check(
+    'کشور بدون ProxyIP رسمی — بدون دامنهٔ ناموجود و بدون برچسب دروغین',
+    trLinks.length > 0 && trLinks.every(l => !String(l).includes('ProxyIP.TR.CMLiussss.net')),
+    `${trLinks.length} نود`
+  );
+  check(
+    'ساب کشور بدون ProxyIP رسمی — همهٔ نودها آدرس سالم دارند',
+    trLinks.every(l => Boolean(parseLink(l).hostname))
+  );
+}
+
 // ۵-ب) گزینه‌های سطح کلاینت (DoH / TCP / UDP) در خروجی Clash
 {
   const links = await build();
