@@ -113,7 +113,6 @@ const HTTP_FEEDS = [
   'Zaeem20/FREE_PROXIES_LIST/master/http.txt',
   'Zaeem20/FREE_PROXIES_LIST/master/https.txt',
   'Anonym0usWork1221/Free-Proxies/main/proxy_files/http_proxies.txt',
-  'Anonym0usWork1221/Free-Proxies/main/proxy_files/https_proxies.txt',
   'dpangestuw/Free-Proxy/main/http_proxies.txt',
   'Tsprnay/Proxy-lists/master/proxies/http.txt',
   'Tsprnay/Proxy-lists/master/proxies/https.txt',
@@ -225,10 +224,15 @@ export const EDGE_MIRROR_SOURCES = {
   vipCountry: code => EDGE_MIRROR_BASE + `proxy_vip/${String(code).toUpperCase()}.txt`
 };
 
-// فقط این کشورها فایل proxy_vip دارند (بقیه ۴۰۴ هستند)
+// فقط این کشورها فایل proxy_vip دارند (بقیه ۴۰۴ هستند).
+// فهرست با موجودی واقعی مخزن آینه همگام شده است: ۶۲ کشور زیر فایل VIP دارند.
 export const EDGE_VIP_COUNTRIES = [
-  'AD', 'AL', 'CA', 'DE', 'FI', 'FR', 'GB', 'IT', 'MC', 'MX',
-  'NL', 'NO', 'RO', 'SE', 'TH', 'TR', 'US'
+  'AD', 'AE', 'AL', 'AM', 'AT', 'AU', 'AZ', 'BE', 'BG', 'BR', 'BZ', 'CA',
+  'CH', 'CN', 'CO', 'CR', 'CU', 'DE', 'DK', 'EE', 'EG', 'ES', 'FI', 'FR',
+  'GB', 'GL', 'GR', 'HK', 'HR', 'HT', 'ID', 'IE', 'IL', 'IN', 'IQ', 'IT',
+  'JM', 'JP', 'KR', 'KW', 'MC', 'MD', 'MM', 'MN', 'MX', 'MY', 'NL', 'NO',
+  'NZ', 'PA', 'PL', 'PR', 'QA', 'RO', 'RU', 'SE', 'SG', 'TH', 'TR', 'UA',
+  'US', 'VE'
 ];
 const vipFeed = code => raw(`panel-zeus/Z-E-U-S/main/proxy_vip/${code}.txt`);
 const proxyFeed = code => raw(`panel-zeus/Z-E-U-S/main/proxy/${code}.txt`);
@@ -238,10 +242,10 @@ const proxyFeed = code => raw(`panel-zeus/Z-E-U-S/main/proxy/${code}.txt`);
 const COUNTRY_FEED_AVAILABILITY = {
   clearSocks: new Set('CA DE GB IT NL US FR FI SG RU CN KR VN IN'.split(' ')),
   clearHttp: new Set('DE GB NL TH TR US UZ FR RU SG CN KR VN BR IN'.split(' ')),
-  scrapeSocks: new Set('AE CA DE GB IT LV NL SE TH US FR FI RU SG CN KR VN UA IN BR'.split(' ')),
-  scrapeHttp: new Set('AE BG CA DE GB IT KZ NL TH SE US TR UZ FI FR RU SG CH CN KR UA VN BR IN'.split(' ')),
-  trioSocks: new Set('AE BG CA DE GB IT NL SE TH US FI FR SG RU CN KR CH VN UA BR IN RS SK'.split(' ')),
-  trioHttp: new Set('AE CA GB DE IT KZ NL NO SE TH TR US UZ FI FR RU SG CN CH KR UA VN BR IN RS'.split(' '))
+  scrapeSocks: new Set('CA DE GB LV NL SE TH US FR FI RU SG CN KR VN UA IN BR'.split(' ')),
+  scrapeHttp: new Set('BG CA DE GB IT KZ NL TH SE US TR UZ FR RU SG CN KR UA VN BR IN'.split(' ')),
+  trioSocks: new Set('BG CA DE GB NL SE US FI FR SG RU CN KR CH VN UA BR IN RS SK'.split(' ')),
+  trioHttp: new Set('AE CA GB DE IT NL NO SE TH TR US UZ FI FR RU SG CN CH KR UA VN BR IN RS'.split(' '))
 };
 
 // منابع کشوری هر کد کشور: هر کد از چند مخزن مستقل تغذیه می‌شود تا ۴۰۴ شدن یک

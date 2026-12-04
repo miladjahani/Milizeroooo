@@ -2954,79 +2954,87 @@ ${PWA_HEAD_TAGS}
     border-color: rgba(11, 138, 75, 0.28);
   }
 
-  /* دکمه‌های دایره‌ای نورانی ساخت سریع کاربر با تنظیمات آماده (بدون متن، فقط لوگو، پالس نوری و چرخش هنگام کلیک) */
-  .quick-orb-bar {
+  /* ساخت سریع کاربر: کارت‌های پریست برچسب‌دار (جای دکمه‌های گرد بدون متن) */
+  .preset-deck {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(208px, 1fr));
+    gap: 8px;
+    padding: 10px 12px 12px;
+    margin-bottom: 10px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: rgba(var(--neon-rgb), 0.035);
+  }
+  body.light-mode .preset-deck { background: #f4faf7; }
+  .preset-deck-head {
+    grid-column: 1 / -1;
     display: flex;
     align-items: center;
-    justify-content: center;
-    gap: 12px;
-    flex-wrap: wrap;
-    padding: 6px 10px 14px;
-    margin-bottom: 6px;
-    border-bottom: 1px dashed var(--line);
+    gap: 8px;
+    font-size: 0.71rem;
+    font-weight: 800;
+    color: var(--muted);
   }
-  @keyframes mili-orb-pulse {
-    0%, 100% {
-      box-shadow: 0 0 0 0 rgba(var(--orb-rgb), 0.55), 0 0 18px -2px rgba(var(--orb-rgb), 0.65), inset 0 0 12px rgba(var(--orb-rgb), 0.28);
-      transform: translateY(0) scale(1);
-    }
-    50% {
-      box-shadow: 0 0 0 7px rgba(var(--orb-rgb), 0), 0 0 26px 2px rgba(var(--orb-rgb), 0.9), inset 0 0 16px rgba(var(--orb-rgb), 0.42);
-      transform: translateY(-2px) scale(1.04);
-    }
-  }
+  .preset-deck-head .mi { width: 15px; height: 15px; color: var(--neon); }
+  .preset-deck-head i { flex: 1; height: 1px; background: var(--line); }
+  .preset-deck-head small { font-size: 0.62rem; font-weight: 600; opacity: 0.7; }
   @keyframes mili-orb-spin {
     0% { transform: rotate(0deg) scale(0.92); }
     60% { transform: rotate(260deg) scale(1.12); }
     100% { transform: rotate(360deg) scale(1); }
   }
-  .preset-orb-btn {
-    --orb-color: #b5ff4d;
-    --orb-rgb: 181, 255, 77;
+  .preset-card {
+    --preset-color: var(--neon);
+    --preset-rgb: var(--neon-rgb);
     appearance: none;
-    width: 44px;
-    height: 44px;
-    min-width: 44px;
-    min-height: 44px;
-    padding: 0;
-    border-radius: 50% !important;
-    border: 1.5px solid var(--orb-color);
-    background: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.22), rgba(var(--orb-rgb), 0.22) 55%, rgba(0, 0, 0, 0.55));
-    color: var(--orb-color);
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    min-width: 0;
+    padding: 9px 10px;
+    border-radius: 13px;
+    border: 1px solid rgba(var(--preset-rgb), 0.32);
+    background: linear-gradient(135deg, rgba(var(--preset-rgb), 0.12), rgba(0, 0, 0, 0.16));
+    color: var(--text);
+    font: inherit;
+    text-align: right;
+    cursor: pointer;
+    transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+  }
+  .preset-card:hover { transform: translateY(-1px); border-color: var(--preset-color); box-shadow: 0 10px 22px -14px rgba(var(--preset-rgb), 0.85); }
+  .preset-card:active { transform: scale(0.985); }
+  .preset-card:disabled { opacity: 0.55; cursor: progress; }
+  .preset-card-icon {
+    flex: none;
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    cursor: pointer;
-    position: relative;
-    overflow: visible;
-    animation: mili-orb-pulse 2.6s ease-in-out infinite;
-    transition: filter 0.2s ease, border-color 0.2s ease;
+    background: rgba(var(--preset-rgb), 0.16);
+    border: 1px solid rgba(var(--preset-rgb), 0.38);
+    color: var(--preset-color);
   }
-  .preset-orb-btn .mi {
-    width: 20px;
-    height: 20px;
-    color: var(--orb-color);
-    filter: drop-shadow(0 0 8px rgba(var(--orb-rgb), 0.85));
-    pointer-events: none;
+  .preset-card-icon .mi { width: 17px; height: 17px; pointer-events: none; }
+  .preset-card-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .preset-card-text b { font-size: 0.75rem; font-weight: 800; }
+  .preset-card-text small { font-size: 0.62rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .preset-card-tag {
+    margin-inline-start: auto;
+    flex: none;
+    font-size: 0.57rem;
+    font-weight: 800;
+    padding: 2px 6px;
+    border-radius: 999px;
+    border: 1px solid rgba(var(--preset-rgb), 0.45);
+    color: var(--preset-color);
+    white-space: nowrap;
   }
-  .preset-orb-btn:hover {
-    filter: brightness(1.18);
-  }
-  .preset-orb-btn.is-spinning,
-  .preset-orb-btn.is-spinning .mi {
-    animation: mili-orb-spin 0.68s cubic-bezier(0.22, 0.85, 0.32, 1.15) both !important;
-  }
-  .preset-orb-btn.orb-iran-fast { --orb-color: #b5ff4d; --orb-rgb: 181, 255, 77; animation-delay: 0s; }
-  .preset-orb-btn.orb-pages-iran { --orb-color: #38bdf8; --orb-rgb: 56, 189, 248; animation-delay: 0.35s; }
-  .preset-orb-btn.orb-iran-heavy { --orb-color: #c084fc; --orb-rgb: 192, 132, 252; animation-delay: 0.7s; }
-  .preset-orb-btn.orb-multi { --orb-color: #fbbf24; --orb-rgb: 251, 191, 36; animation-delay: 1.05s; }
-  .preset-orb-btn.orb-intl { --orb-color: #fb7185; --orb-rgb: 251, 113, 133; animation-delay: 1.4s; }
-  .preset-orb-btn.orb-clean { --orb-color: #22d3ee; --orb-rgb: 34, 211, 238; animation-delay: 1.25s; }
-  /* دکمهٔ گرد وب‌پروکسی تلگرام، هم‌اندازه و هم‌سبک دکمه‌های ساخت سریع کاربر */
-  .preset-orb-btn.orb-tg-proxy { --orb-color: #38bdf8; --orb-rgb: 56, 189, 248; animation-delay: 1.75s; }
-  body.light-mode .preset-orb-btn {
-    background: radial-gradient(circle at 32% 28%, #ffffff, rgba(var(--orb-rgb), 0.28) 70%, rgba(var(--orb-rgb), 0.45));
-  }
+  .preset-card.is-busy { pointer-events: none; }
+  .preset-card.is-busy .preset-card-icon { animation: mili-orb-spin 0.68s cubic-bezier(0.22, 0.85, 0.32, 1.15) both; }
+  body.light-mode .preset-card { background: #ffffff; }
 
   /* لیست‌های کشویی سفارشی درون‌برنامه‌ای (Custom In-UI Select Dropdown) */
   select.mili-native-hidden {
@@ -3270,29 +3278,116 @@ ${PWA_HEAD_TAGS}
   #backupModal .mili-select-btn { font-size: 0.7rem; padding: 6px 9px; }
   #backupModal .modal-foot { padding: 8px 12px; }
 
-  /* تب‌های پنجرهٔ ساخت/ویرایش کاربر: هم‌اندازه، ثابت (فریز) و بدون اسکرول افقی */
-  #createModal .form-tabs {
-    display: grid;
+  /* موتور ساخت/ویرایش کاربر: سربرگ دوخطی + ریل تب‌های برچسب‌دار + پنل فرم */
+  .uf-headline { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .uf-headline-icon {
     flex: none;
-    grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
-    gap: 5px;
-    overflow: visible;
-    position: sticky;
-    top: 0;
-    z-index: 40;
-    background: var(--bg-soft);
-    box-shadow: 0 8px 18px -14px rgba(0, 0, 0, 0.9);
-  }
-  #createModal .ftab {
-    width: 100%;
-    min-width: 0;
+    width: 34px;
+    height: 34px;
+    border-radius: 11px;
+    display: inline-flex;
+    align-items: center;
     justify-content: center;
-    text-align: center;
-    white-space: normal;
-    line-height: 1.3;
-    height: 38px;
-    padding: 4px 6px;
-    overflow: hidden;
+    background: rgba(var(--neon-rgb), 0.12);
+    border: 1px solid rgba(var(--neon-rgb), 0.38);
+    color: var(--neon);
+  }
+  .uf-headline-icon .mi { width: 17px; height: 17px; }
+  .uf-headline-txt { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .uf-headline-txt b { font-size: 0.86rem; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .uf-headline-txt small { font-size: 0.65rem; font-weight: 500; color: var(--muted); opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .uf-shell { display: flex; flex: 1 1 auto; min-height: 0; }
+  .uf-rail {
+    flex: none;
+    width: 212px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 11px 9px;
+    border-inline-end: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.02);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  body.light-mode .uf-rail { background: #f5faf7; }
+  .uf-rail-tabs { display: flex; flex-direction: column; gap: 5px; }
+  .uf-tab {
+    appearance: none;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    padding: 8px 9px;
+    border-radius: 12px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    text-align: right;
+    cursor: pointer;
+    transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+  }
+  .uf-tab:hover { background: rgba(255, 255, 255, 0.05); color: var(--text); }
+  .uf-tab-icon {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border-radius: 9px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--line);
+    color: inherit;
+  }
+  .uf-tab-icon .mi { width: 15px; height: 15px; }
+  .uf-tab-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .uf-tab-text b { font-size: 0.73rem; font-weight: 800; }
+  .uf-tab-text small { font-size: 0.59rem; opacity: 0.72; }
+  .uf-tab.is-active { border-color: rgba(var(--neon-rgb), 0.4); background: rgba(var(--neon-rgb), 0.1); color: var(--neon); }
+  .uf-tab.is-active .uf-tab-icon { background: rgba(var(--neon-rgb), 0.16); border-color: rgba(var(--neon-rgb), 0.45); }
+  body.light-mode .uf-tab-icon { background: #ffffff; }
+  .uf-rail-actions { margin-top: auto; display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .uf-rail-actions .btn { width: 100%; justify-content: center; }
+  .uf-main { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+  .uf-main .modal-body { flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; }
+  .uf-foot { display: none; }
+  .quick-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 6px; }
+  .quick-chips > span { font-size: 0.61rem; color: var(--muted); opacity: 0.75; }
+  .quick-chip {
+    appearance: none;
+    border: 1px solid var(--line-strong);
+    background: transparent;
+    color: var(--muted);
+    border-radius: 999px;
+    padding: 3px 9px;
+    font: inherit;
+    font-size: 0.63rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: 0.15s ease;
+  }
+  .quick-chip:hover, .quick-chip.is-on { color: var(--neon); border-color: rgba(var(--neon-rgb), 0.5); background: rgba(var(--neon-rgb), 0.1); }
+  @media (max-width: 720px) {
+    .uf-rail {
+      width: 100%;
+      flex-direction: row;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 9px;
+      border-inline-end: none;
+      border-bottom: 1px solid var(--line);
+      overflow-x: auto;
+      overflow-y: hidden;
+    }
+    .uf-rail-tabs { flex-direction: row; gap: 5px; }
+    .uf-tab { width: auto; flex: none; padding: 6px 9px; gap: 7px; }
+    .uf-tab-text small { display: none; }
+    .uf-tab-icon { width: 23px; height: 23px; border-radius: 8px; }
+    .uf-rail-actions { display: none; }
+    .uf-foot { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--line); }
+    .uf-foot .btn { flex: 1 1 0; justify-content: center; }
+    .uf-headline-txt small { display: none; }
   }
 
   @media (max-width: 640px) {
@@ -3338,7 +3433,10 @@ ${PWA_HEAD_TAGS}
     }
     #helpModal .help-card h4 { font-size: 0.74rem !important; }
     #helpModal .help-card ul, #helpModal .help-card ol { font-size: 0.69rem !important; line-height: 1.68 !important; }
-    .preset-orb-btn { width: 40px; height: 40px; min-width: 40px; min-height: 40px; }
+    .preset-deck { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); padding: 8px 9px 10px; gap: 6px; }
+    .preset-card { padding: 7px 8px; gap: 7px; }
+    .preset-card-icon { width: 27px; height: 27px; border-radius: 9px; }
+    .preset-card-tag { display: none; }
 
     /* راهنما و بکاپ در موبایل: فونت ریزتر و استفاده از تمام ارتفاع صفحه */
     #helpModal .help-modal { max-height: calc(100dvh - 24px) !important; }
@@ -3389,9 +3487,9 @@ ${PWA_HEAD_TAGS}
     #backupModal .mili-select-btn { font-size: 0.64rem !important; padding: 5px 8px !important; }
     #backupModal .modal-foot { padding: 6px 9px !important; }
 
-    #createModal .form-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; padding: 6px 8px !important; gap: 4px !important; }
-    #createModal .ftab { font-size: 0.62rem !important; padding: 3px 4px !important; height: 34px !important; }
-    #createModal .ftab .mi { width: 13px; height: 13px; }
+    .uf-tab-text b { font-size: 0.66rem !important; }
+    .uf-tab-icon { width: 21px !important; height: 21px !important; }
+    .uf-tab-icon .mi { width: 13px; height: 13px; }
   }
 
 
@@ -3701,19 +3799,12 @@ ${PWA_HEAD_TAGS}
           <span class="dots"><i></i><i></i><i></i></span>
           <div class="window-title">${icon('users')} <span data-i18n="panel.users">کاربران</span> <span class="window-sub" data-i18n="panel.usersSub">مدیریت اشتراک و محدودیت (حداکثر ${MAX_USERS_LIMIT} کاربر)</span></div>
           <div class="spacer"></div>
+          <button class="btn sm" type="button" data-act="open-tg-proxy">${icon('telegram')} پروکسی تلگرام</button>
           <button class="btn sm ghost" type="button" data-act="reload-users">${icon('refresh')} <span data-i18n="btn.reload">بروزرسانی</span></button>
           <button class="btn sm primary" type="button" data-act="open-create">${icon('plus')} <span data-i18n="btn.createUser">ایجاد کاربر</span></button>
         </div>
         <div class="window-body">
-          <div class="quick-orb-bar" aria-label="ساخت سریع کاربر با تنظیمات آماده">
-            <button class="preset-orb-btn orb-iran-fast" type="button" data-act="quick-preset-user" data-preset="iran-fast" title="ساخت سریع کاربر: ایران سریع — فرگمنت MCI، خروجی آلمان، ۳ دستگاه" aria-label="ایران سریع">${icon('bolt')}</button>
-            <button class="preset-orb-btn orb-pages-iran" type="button" data-act="quick-preset-user" data-preset="pages-iran" title="ساخت سریع کاربر: Pages.dev — xHTTP + ECH، فرگمنت Anti-DPI، خروجی هلند" aria-label="Pages ضد فیلتر">${icon('shield')}</button>
-            <button class="preset-orb-btn orb-iran-heavy" type="button" data-act="quick-preset-user" data-preset="iran-heavy" title="ساخت سریع کاربر: مصرف سنگین — VLESS + Trojan، فرگمنت ایرانسل، خروجی ترکیه" aria-label="مصرف سنگین">${icon('lock')}</button>
-            <button class="preset-orb-btn orb-multi" type="button" data-act="quick-preset-user" data-preset="multi-location" title="ساخت سریع کاربر: چندلوکیشن واقعی — خروجی هر نود از ProxyIP کشور خودش، VLESS + Trojan + SS" aria-label="چندلوکیشن واقعی">${icon('globe')}</button>
-            <button class="preset-orb-btn orb-intl" type="button" data-act="quick-preset-user" data-preset="international" title="ساخت سریع کاربر: بین‌المللی — بدون فرگمنت، WARP MASQUE، خروجی مستقیم" aria-label="بین‌المللی">${icon('signal')}</button>
-            <button class="preset-orb-btn orb-clean" type="button" data-act="quick-preset-user" data-preset="nexus-clean" title="ساخت سریع کاربر: آی‌پی تمیز — خروجی آلمان، VLESS + Trojan" aria-label="آی‌پی تمیز">${icon('server')}</button>
-            <button class="preset-orb-btn orb-tg-proxy" type="button" data-act="open-tg-proxy" title="مدیریت پروکسی تلگرام (وب‌پروکسی)" aria-label="پروکسی تلگرام">${icon('telegram')}</button>
-          </div>
+          <div class="preset-deck" id="presetDeck" role="group" aria-label="ساخت سریع کاربر با تنظیمات آماده"></div>
           <div class="user-grid" id="usersGrid"></div>
           <div class="empty" id="usersEmpty" style="display:none;">هنوز کاربری ساخته نشده است.</div>
         </div>
@@ -3817,16 +3908,35 @@ ${PWA_HEAD_TAGS}
   </main>
 
 
-  <!-- فرم ساخت/ویرایش کاربر: همهٔ گزینه‌های موتور به‌صورت داینامیک از
-       USER_FORM_SCHEMA ساخته می‌شوند تا هیچ متغیری جا نیفتد. -->
+  <!-- موتور ساخت/ویرایش کاربر: ریل تب‌های برچسب‌دار + پنل فرم داینامیک از
+       USER_FORM_SCHEMA؛ همهٔ گزینه‌های موتور دسته‌بندی‌شده و بدون جا افتادن. -->
   <div class="modal" id="createModal">
     <div class="modal-card wide user-form-modal">
-      <div class="modal-head"><b id="userFormTitle">${icon('plus')} ایجاد کاربر جدید</b><button class="icon-btn" type="button" data-act="close-modal" data-modal="createModal">${icon('close')}</button></div>
-      <div class="form-tabs" id="userFormTabs" role="tablist"></div>
-      <div class="uf-summary" id="userFormSummary" aria-live="polite"></div>
-      <div class="modal-body" id="userFormBody"></div>
-      <div class="modal-foot">
-        <button class="btn primary" type="button" data-act="save-user" id="userFormSubmit">${icon('check')} <span data-i18n="modal.createBtn">ساخت کاربر</span></button>
+      <div class="modal-head">
+        <div class="uf-headline">
+          <span class="uf-headline-icon" id="userFormHeadIcon">${icon('plus')}</span>
+          <span class="uf-headline-txt">
+            <b id="userFormTitle">ایجاد کاربر جدید</b>
+            <small id="userFormSubtitle">مشخصات، دسترسی‌ها و پروتکل‌های اتصال کاربر</small>
+          </span>
+        </div>
+        <button class="icon-btn" type="button" data-act="close-modal" data-modal="createModal" aria-label="بستن">${icon('close')}</button>
+      </div>
+      <div class="uf-shell">
+        <div class="uf-rail">
+          <div class="uf-rail-tabs" id="userFormTabs" role="tablist" aria-label="بخش‌های تنظیمات کاربر"></div>
+          <div class="uf-rail-actions">
+            <button class="btn primary" type="button" data-act="save-user" id="userFormSubmit">${icon('check')} <span data-i18n="modal.createBtn">ساخت کاربر</span></button>
+            <button class="btn ghost" type="button" data-act="close-modal" data-modal="createModal"><span data-i18n="modal.cancel">انصراف</span></button>
+          </div>
+        </div>
+        <div class="uf-main">
+          <div class="uf-summary" id="userFormSummary" aria-live="polite"></div>
+          <div class="modal-body" id="userFormBody"></div>
+        </div>
+      </div>
+      <div class="uf-foot">
+        <button class="btn primary" type="button" data-act="save-user" id="userFormSubmitFoot">${icon('check')} <span data-i18n="modal.createBtn">ساخت کاربر</span></button>
         <button class="btn ghost" type="button" data-act="close-modal" data-modal="createModal"><span data-i18n="modal.cancel">انصراف</span></button>
       </div>
     </div>
@@ -5643,6 +5753,7 @@ ${PWA_HEAD_TAGS}
       id: 'protocols',
       title: 'پروتکل‌ها',
       icon: 'layers',
+      sub: 'VLESS · Trojan · xHTTP · SS',
       fields: [
         { key: 'ev', section: 'پروتکل‌های فعال', label: 'VLESS', hint: 'پروتکل اصلی؛ بهتر است روشن بماند', type: 'switch', def: 'yes' },
         { key: 'et', section: 'پروتکل‌های فعال', label: 'Trojan', type: 'switch', def: 'no' },
@@ -5658,6 +5769,7 @@ ${PWA_HEAD_TAGS}
       id: 'transport',
       title: 'امنیت و انتقال',
       icon: 'shield',
+      sub: 'ECH، ALPN، پورت و فرگمنت',
       fields: [
         { key: 'ech', section: 'امنیت', label: 'رمزنگاری ECH', type: 'switch', def: 'no' },
         { key: 'doh', section: 'امنیت', label: 'DNS رمزنگاری‌شده (DoH)', hint: 'در کانفیگ کلاینت، پرس‌وجوهای DNS از مسیر DoH انجام می‌شود', type: 'switch', def: 'yes' },
@@ -5681,6 +5793,7 @@ ${PWA_HEAD_TAGS}
       id: 'addresses',
       title: 'آدرس‌ها و منطقه',
       icon: 'pin',
+      sub: 'آی‌پی، منطقه و ProxyIP',
       fields: [
         { key: 'sourceEngine', section: 'منابع', label: 'موتور منابع آی‌پی', type: 'select', def: 'cfnew', options: [['cfnew', 'منابع ابری — دامنه‌ها و آی‌پی‌های لبه'], ['nexus', 'موتور پیشرفته — آی‌پی تمیز و ProxyIP کشوری']], hint: 'دکمه‌های آماده و لیست پیش‌فرض نودها از موتور انتخابی می‌آیند؛ yx و p همچنان ورودی دستی مستقل هستند.' },
         { key: 'placement', section: 'منطقه', label: 'منطقهٔ خروجی — Cloudflare Placement', type: 'select', def: 'auto', options: 'placementRegions', hint: 'کشور خروجی با ProxyIP همان کشور اعمال می‌شود؛ انتخاب یک کشور باعث می‌شود همهٔ نودها از همان کشور خارج شوند. «خودکار» از request.cf.colo استفاده می‌کند. <span class="field-hint"><button class="btn sm" type="button" data-act="apply-cf-placement">' + ICO.pin + ' اعمال روی Cloudflare</button> <span id="cfPlacementStatus" style="margin-right:8px"></span></span>' },
@@ -5700,6 +5813,7 @@ ${PWA_HEAD_TAGS}
       id: 'advanced',
       title: 'پیشرفته و پنل',
       icon: 'settings',
+      sub: 'چرخش آی‌پی و مسیر پنل',
       fields: [
         { key: 'ae', section: 'دسترسی و مسیر', label: 'اجازهٔ دسترسی به API', type: 'switch', def: 'no' },
         { key: 'rm', section: 'دسترسی و مسیر', label: 'حالت مسیر', type: 'text', def: '', ph: 'خالی = پیش‌فرض' },
@@ -5718,6 +5832,7 @@ ${PWA_HEAD_TAGS}
       id: 'extras',
       title: 'افزونه‌ها',
       icon: 'warp',
+      sub: 'WARP، OpenVPN و AmneziaWG',
       fields: [
         { key: 'warp', section: 'WARP', label: 'WARP', type: 'switch', def: 'no' },
         { key: 'awgv', section: 'WARP', label: 'نسخهٔ امنزیا (AmneziaWG)', hint: 'نسخهٔ ۳ = بسته‌های امضایی I1..I3 و تنظیمات زمانی', type: 'select', def: '3', options: [['3', 'نسخهٔ ۳ (پیشنهادی)'], ['2', 'نسخهٔ ۲'], ['1', 'نسخهٔ ۱ — فقط بسته‌های Junk']] },
@@ -6111,6 +6226,26 @@ ${PWA_HEAD_TAGS}
     box.innerHTML = parts.join('');
   }
 
+  // میان‌برهای عددی فرم (حجم/انقضا) — مثل انتخاب سریع ۱۰/۵۰/۱۰۰ گیگ و ۱/۲/۳ ماه
+  function quickChips(targetId, items) {
+    return '<div class="quick-chips"><span>انتخاب سریع:</span>' + items.map(function(item) {
+      return '<button class="quick-chip" type="button" data-act="quick-set" data-quick-target="' + targetId + '" data-quick-value="' + item[0] + '">' + item[1] + '</button>';
+    }).join('') + '</div>';
+  }
+
+  function quickSetValue(el) {
+    var target = el && el.getAttribute('data-quick-target');
+    if (!target) return;
+    var input = $(target);
+    if (input) {
+      input.value = el.getAttribute('data-quick-value') || '0';
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    var box = el.closest('.quick-chips');
+    if (box) box.querySelectorAll('.quick-chip').forEach(function(btn) { btn.classList.toggle('is-on', btn === el); });
+    updateFormSummary();
+  }
+
   function renderUserForm(user, presetId) {
     var body = $('userFormBody');
     if (!body) return;
@@ -6135,19 +6270,24 @@ ${PWA_HEAD_TAGS}
       '</div>' +
       '<div class="uf-section"><span>سهمیه و محدودیت</span><i></i></div>' +
       '<div class="form-grid">' +
-      '<div class="field"><label>حجم مجاز (گیگابایت) — ۰ = نامحدود</label><input type="number" id="uf_dataLimitGb" min="0" step="1" list="dlDataLimit" value="' + Number((user && user.dataLimitGb) || 0) + '"></div>' +
-      '<div class="field"><label>مدت اعتبار (روز) — ۰ = بدون انقضا</label><input type="number" id="uf_expireDays" min="0" step="1" list="dlExpireDays" value="' + Number((user && user.expireDays) || 0) + '"></div>' +
+      '<div class="field"><label>حجم مجاز (گیگابایت) — ۰ = نامحدود</label><input type="number" id="uf_dataLimitGb" min="0" step="1" list="dlDataLimit" value="' + Number((user && user.dataLimitGb) || 0) + '">' +
+        quickChips('uf_dataLimitGb', [['10', '۱۰ گیگ'], ['50', '۵۰ گیگ'], ['100', '۱۰۰ گیگ'], ['0', 'نامحدود']]) + '</div>' +
+      '<div class="field"><label>مدت اعتبار (روز) — ۰ = بدون انقضا</label><input type="number" id="uf_expireDays" min="0" step="1" list="dlExpireDays" value="' + Number((user && user.expireDays) || 0) + '">' +
+        quickChips('uf_expireDays', [['30', '۱ ماه'], ['60', '۲ ماه'], ['90', '۳ ماه'], ['0', 'نامحدود']]) + '</div>' +
       '<div class="field"><label>سقف دستگاه متصل</label><input type="number" id="uf_ipLimit" min="1" max="200" step="1" value="' + Number((user && user.ipLimit) || 50) + '"></div>' +
       '<div class="field"><label>تعداد نود در ساب‌لینک (۰ = خودکار — حداکثر ' + MAX_SUB_NODE_COUNT + ')</label><input type="number" id="uf_subNodeCount" min="0" max="' + MAX_SUB_NODE_COUNT + '" step="1" value="' + Math.min(MAX_SUB_NODE_COUNT, Math.max(0, Number((user && user.subNodeCount) || 0))) + '"></div>' +
       '</div>' +
       '<div class="field" style="margin-top:10px;"><span class="field-hint">مقدار ۰ یعنی خودکار؛ تعداد نهایی از ترکیب پروتکل‌های فعال، آدرس‌های موجود و حالت‌های پورت (TLS/HTTP) محاسبه می‌شود و از ' + MAX_SUB_NODE_COUNT + ' نود بیشتر نمی‌شود. برای قفل‌کردن نودها روی یک آی‌پی، از تب «آدرس‌ها و منطقه» حالت «آی‌پی ثابت» را انتخاب کن.</span></div>';
 
-    var tabButton = function(id, label, iconName) {
+    var tabButton = function(id, label, iconName, sub) {
       var on = activeTab === id;
-      return '<button type="button" role="tab" aria-selected="' + (on ? 'true' : 'false') + '" class="ftab' + (on ? ' is-active' : '') + '" data-uf-tab="' + id + '">' + (ICO[iconName] || '<i class="ftab-dot"></i>') + label + '</button>';
+      return '<button type="button" role="tab" aria-selected="' + (on ? 'true' : 'false') + '" class="uf-tab' + (on ? ' is-active' : '') + '" data-uf-tab="' + id + '">' +
+        '<span class="uf-tab-icon">' + (ICO[iconName] || ICO.settings) + '</span>' +
+        '<span class="uf-tab-text"><b>' + label + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</span>' +
+      '</button>';
     };
-    var tabsHtml = tabButton('basic', 'اطلاعات کاربر', 'users');
-    USER_FORM_SCHEMA.forEach(function(group) { tabsHtml += tabButton(group.id, group.title, group.icon); });
+    var tabsHtml = tabButton('basic', 'اطلاعات کاربر', 'users', 'نام، حجم و انقضا');
+    USER_FORM_SCHEMA.forEach(function(group) { tabsHtml += tabButton(group.id, group.title, group.icon, group.sub); });
     var tabsBar = $('userFormTabs');
     if (tabsBar) tabsBar.innerHTML = tabsHtml;
 
@@ -6159,8 +6299,12 @@ ${PWA_HEAD_TAGS}
     formState.tab = activeTab;
     formState.editingId = user ? user.id : null;
     updateFormSummary();
-    if ($('userFormTitle')) $('userFormTitle').innerHTML = (user ? ICO.refresh + ' ویرایش کاربر «' + escHtml(user.username || '') + '»' : ICO.plus + ' ایجاد کاربر جدید');
-    if ($('userFormSubmit')) $('userFormSubmit').innerHTML = user ? ICO.check + ' ذخیرهٔ تغییرات' : ICO.check + ' ساخت کاربر';
+    if ($('userFormHeadIcon')) $('userFormHeadIcon').innerHTML = user ? ICO.refresh : ICO.plus;
+    if ($('userFormTitle')) $('userFormTitle').textContent = user ? 'ویرایش کاربر «' + String(user.username || '') + '»' : 'ایجاد کاربر جدید';
+    if ($('userFormSubtitle')) $('userFormSubtitle').textContent = user ? 'تنظیمات ذخیره‌شدهٔ این کاربر را ویرایش کنید' : 'مشخصات، دسترسی‌ها و پروتکل‌های اتصال کاربر';
+    var submitLabel = user ? 'ذخیرهٔ تغییرات' : 'ساخت کاربر';
+    if ($('userFormSubmit')) $('userFormSubmit').innerHTML = ICO.check + ' <span>' + submitLabel + '</span>';
+    if ($('userFormSubmitFoot')) $('userFormSubmitFoot').innerHTML = ICO.check + ' <span>' + submitLabel + '</span>';
     syncCloudflarePlacementTarget($('uf_placement') ? $('uf_placement').value : cfg.placement);
     enhanceCustomSelects(body);
     syncConditionalFields();
@@ -6203,7 +6347,37 @@ ${PWA_HEAD_TAGS}
   }
 
 
-  // ——— ساخت سریع کاربر با دکمه‌های گرد نورانی (چرخشی) ———
+  // ——— نوار آمادهٔ ساخت سریع کاربر: کارت‌های برچسب‌دار پریست‌ها ———
+  // هر کارت آیکون، عنوان کوتاه، خلاصهٔ تنظیمات و برچسب نقش دارد؛ کلیک روی
+  // هر کارت همان پریست را با نام خودکار و تنظیمات کامل می‌سازد.
+  var PRESET_CARDS = [
+    { id: 'iran-fast', icon: 'bolt', color: '#b5ff4d', rgb: '181, 255, 77', title: 'ایران سریع', meta: 'فرگمنت MCI · خروجی آلمان · ۳ دستگاه', tag: 'پیشنهادی' },
+    { id: 'pages-iran', icon: 'shield', color: '#38bdf8', rgb: '56, 189, 248', title: 'ضد فیلتر Pages', meta: 'xHTTP + ECH · فرگمنت Anti-DPI · خروجی هلند', tag: 'فیلترشکن' },
+    { id: 'iran-heavy', icon: 'lock', color: '#c084fc', rgb: '192, 132, 252', title: 'مصرف سنگین', meta: 'VLESS + Trojan · فرگمنت ایرانسل · ترکیه', tag: 'دانلود' },
+    { id: 'multi-location', icon: 'globe', color: '#fbbf24', rgb: '251, 191, 36', title: 'چندلوکیشن واقعی', meta: 'VLESS + Trojan + SS · هر نود یک کشور', tag: 'چند کشور' },
+    { id: 'international', icon: 'signal', color: '#fb7185', rgb: '251, 113, 133', title: 'بین‌المللی', meta: 'بدون فرگمنت · WARP MASQUE · خروجی مستقیم', tag: 'سرعت' },
+    { id: 'nexus-clean', icon: 'server', color: '#22d3ee', rgb: '34, 211, 238', title: 'آی‌پی تمیز', meta: 'خروجی آلمان · VLESS + Trojan · فرگمنت سبک', tag: 'تمیز' },
+    { id: 'direct-only', icon: 'branch', color: '#a3a3a3', rgb: '163, 163, 163', title: 'فقط سرور اصلی', meta: 'بدون CDN و لوکیشن · مناسب تست مستقیم', tag: 'ساده' }
+  ];
+
+  function renderPresetDeck() {
+    var deck = $('presetDeck');
+    if (!deck) return;
+    var presets = INITIAL_DATA.presets || {};
+    var cards = PRESET_CARDS.filter(function(card) { return presets[card.id]; }).map(function(card) {
+      var preset = presets[card.id] || {};
+      return '<button class="preset-card" type="button" data-act="quick-preset-user" data-preset="' + card.id + '"' +
+        ' style="--preset-color:' + card.color + ';--preset-rgb:' + card.rgb + '"' +
+        ' title="' + escHtml(preset.title || card.title) + ' — ' + escHtml(card.meta) + '">' +
+        '<span class="preset-card-icon">' + (ICO[card.icon] || ICO.bolt) + '</span>' +
+        '<span class="preset-card-text"><b>' + card.title + '</b><small>' + card.meta + '</small></span>' +
+        '<span class="preset-card-tag">' + card.tag + '</span>' +
+      '</button>';
+    }).join('');
+    deck.innerHTML = '<div class="preset-deck-head">' + (ICO.bolt || '') +
+      '<span>ساخت سریع کاربر</span><i></i><small>تنظیمات آماده — با یک کلیک ساخته می‌شود</small></div>' + cards;
+  }
+
   function quickCreatePresetUser(presetId, btnEl) {
     var users = state.users || [];
     if (users.length >= MAX_USERS) {
@@ -6213,9 +6387,9 @@ ${PWA_HEAD_TAGS}
     if (btnEl) {
       if (btnEl.disabled) return;
       btnEl.disabled = true;
-      btnEl.classList.remove('is-spinning');
+      btnEl.classList.remove('is-busy');
       void btnEl.offsetWidth;
-      btnEl.classList.add('is-spinning');
+      btnEl.classList.add('is-busy');
     }
     var presets = INITIAL_DATA.presets || {};
     var p = presets[presetId] || presets['iran-fast'] || {};
@@ -6266,7 +6440,7 @@ ${PWA_HEAD_TAGS}
         setTimeout(function() {
           if (btnEl) {
             btnEl.disabled = false;
-            btnEl.classList.remove('is-spinning');
+            btnEl.classList.remove('is-busy');
           }
         }, 680);
       });
@@ -6394,8 +6568,10 @@ ${PWA_HEAD_TAGS}
     var isEdit = Boolean(formState.editingId);
     var payload = body;
     if (isEdit) payload.id = formState.editingId;
-    var btn = $('userFormSubmit');
-    if (btn) btn.disabled = true;
+    // دکمهٔ ساخت در دو جا هست (ریل دسکتاپ و نوار پایین موبایل)؛ هر دو باید
+    // هم‌زمان غیرفعال و دوباره فعال شوند تا ارسال دوباره رخ ندهد.
+    var submitBtns = [$('userFormSubmit'), $('userFormSubmitFoot')].filter(Boolean);
+    submitBtns.forEach(function(b) { b.disabled = true; });
     api('/api/users', { method: isEdit ? 'PUT' : 'POST', body: JSON.stringify(payload) })
       .then(function(data) {
         if (data.success) {
@@ -6412,7 +6588,7 @@ ${PWA_HEAD_TAGS}
         }
       })
       .catch(function() { showToast('خطای شبکه در ذخیرهٔ کاربر', 'err'); })
-      .finally(function() { if (btn) btn.disabled = false; });
+      .finally(function() { submitBtns.forEach(function(b) { b.disabled = false; }); });
   }
 
   function editUser(id) {
@@ -7451,6 +7627,7 @@ ${PWA_HEAD_TAGS}
     else if (act === 'copy-master') { copyText(masterSub(), 'سابلینک اصلی کپی شد'); }
     else if (act === 'open-create') { openUserForm(null); }
     else if (act === 'quick-preset-user') { quickCreatePresetUser(el.getAttribute('data-preset'), el); }
+    else if (act === 'quick-set') { quickSetValue(el); }
     else if (act === 'edit-user') { editUser(el.getAttribute('data-id')); }
     else if (act === 'save-user' || act === 'create-user') { saveUser(); }
     else if (act === 'toggle-drawer') { toggleDrawer(); }
@@ -7679,6 +7856,7 @@ ${PWA_HEAD_TAGS}
   applyLanguage();
   fxStart();
   buildScanViews();
+  renderPresetDeck();
   renderUsers();
   renderLocations();
   fillSettings();

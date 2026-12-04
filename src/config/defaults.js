@@ -43,7 +43,7 @@ import {
 
 export const BRAND_NAME = 'miliconfig';
 export const BRAND_UPPER = 'MILICONFIG';
-export const VERSION = 'v3.16.0';
+export const VERSION = 'v3.17.0';
 export const DEFAULT_ADMIN_UUID = '351c9981-04b6-4103-aa4b-864aa9c91469';
 
 // سقف سخت تعداد نودهای هر ساب‌لینک؛ حالت خودکار هم بیشتر از این نود نمی‌سازد.
@@ -276,6 +276,8 @@ export const FINGERPRINT_PRESETS = [
   { id: 'randomized', name: 'Randomized (تصادفی)' }
 ];
 
+// دامنه‌های دارای ECH: پایهٔ کلادفلر + فهرست تأییدشدهٔ مخزن آینه (ech_dom.txt)
+// تا برای هر شبکه/کاربر گزینه‌های بیشتری برای انتخاب باشد.
 export const ECH_DOMAINS = [
   'cloudflare-ech.com',
   'crypto.cloudflare.com',
@@ -284,7 +286,37 @@ export const ECH_DOMAINS = [
   'deflect.ca',
   'one.one.one.one',
   'mozilla.cloudflare-dns.com',
-  'cloudflare-ech.net'
+  'cloudflare-ech.net',
+  'aef.ir',
+  'amarfa.ir',
+  'ay.delivery',
+  'cdnjs.cloudflare.com',
+  'cloudflarechallenge.com',
+  'cloudflarestaging.com',
+  'discordapp.com',
+  'dns.vinnyp.xyz',
+  'dolts.ir',
+  'fxapex.ir',
+  'geedo.com',
+  'gitlab.io',
+  'ifconfig.io',
+  'ip.gs',
+  'iranva.ir',
+  'miraheze.org',
+  'moj.ir',
+  'niyaniya.moe',
+  'obeidarash.ir',
+  'osmium.chat',
+  'padidehkhodro.com',
+  'react.ir',
+  'red.jaydjc.ccwu.cc',
+  'tempmaili.com',
+  'test.defo.ie',
+  'tgju.org',
+  'trustedstack.com',
+  'voorivex.ir',
+  'workers.dev',
+  'www.cloudflare.com'
 ];
 
 // لیست آماده DNS (DoH) برای انتخاب در پنل — مقدار نهایی در پارامتر dns نودها می‌نشیند
