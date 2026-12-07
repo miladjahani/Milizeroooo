@@ -14,6 +14,7 @@ import {
   DIRECT_DOMAINS,
   FALLBACK_PROXY_IPS,
   FRAGMENT_PRESETS,
+  AUTO_SUB_NODE_COUNT,
   MAX_SUB_NODE_COUNT,
   MULTI_PLACEMENT_COLOS,
   OFFICIAL_DIRECT_IPS,
@@ -2688,6 +2689,18 @@ function rememberNodes(key, links) {
 export async function generateUserNodesList(userOrConfig, workerHost, queryOverrides = {}) {
   const rawCfg = userOrConfig?.config ? userOrConfig.config : (userOrConfig || {});
   const cfg = normalizeEffectiveConfig(rawCfg);
+  // تعداد نود هدف: عدد صریح تنظیمات کاربر = دقیقاً همان تعداد (بدون کف و بدون
+  // سقف کاربردی)؛ مقدار ۰ = خودکار، مجموعهٔ متعادلی حدود AUTO_SUB_NODE_COUNT.
+  // تنها MAX_SUB_NODE_COUNT به‌عنوان محافظ CPU ورکر باقی می‌ماند.
+  const requestedNodesRaw = queryOverrides.limit !== undefined
+    ? parseInt(queryOverrides.limit, 10)
+    : Number(userOrConfig?.subNodeCount ?? cfg.subNodeCount ?? 0);
+  // exactRequest = ۰ یعنی حالت خودکار: تعداد فقط از ترکیب طبیعی تنظیمات
+  // (پروتکل/پورت/آدرس/کشور/فنکت) می‌آید و هیچ نودی اضافه نمی‌شود.
+  const exactRequest = Number.isFinite(requestedNodesRaw) && requestedNodesRaw > 0
+    ? Math.min(requestedNodesRaw, MAX_SUB_NODE_COUNT)
+    : 0;
+  const nodeTarget = exactRequest;
   // حالت آی‌پی ثابت: نودها به یک آدرس قفل می‌شوند و نوبت رفرش/پینگ هم روی
   // آدرس اثر ندارد؛ پس بذر و کلید کش هم ثابت می‌مانند.
   const fixedIpMode = cfg.ipMode === 'fixed';
@@ -2806,7 +2819,7 @@ export async function generateUserNodesList(userOrConfig, workerHost, queryOverr
   const routingPlan = buildNodeRoutingPlan(cfg, queryOverrides.colo || '');
   // بودجهٔ سراسری تولید نودهای چندلوکیشن؛ چند منبع آدرس (دستی، Origin و
   // دامنهٔ پنل) نباید هرکدام جداگانه صدها لینک بسازند.
-  let multiFanoutBudget = MAX_SUB_NODE_COUNT;
+  let multiFanoutBudget = nodeTarget || AUTO_SUB_NODE_COUNT;
 
   function appendFromSource(sourceList) {
     // در حالت‌های چندلوکیشن (Placement یا ProxyIP) برای هر آدرس به تعداد
@@ -2829,11 +2842,13 @@ export async function generateUserNodesList(userOrConfig, workerHost, queryOverr
     const fanoutUnit = Math.max(1, fanout * activeProtoCount * portVariantCount);
     const maxBaseAddresses = fanout > 1
       ? Math.max(0, Math.floor(multiFanoutBudget / fanoutUnit))
-      : 160;
+      : (nodeTarget
+        ? Math.max(160, Math.ceil(nodeTarget / Math.max(1, activeProtoCount * portVariantCount)) + 8)
+        : 160);
     if (maxBaseAddresses < 1) return;
-    // فیدهای عمومی SOCKS/HTTP می‌توانند هزاران خط برگردانند؛ سقف امنیتی
+    // فیدهای عمومی SOCKS/HTTP می‌توانند هزارن خط برگردانند؛ سقف امنیتی
     // از پرش حافظه/Stack Overflow در ساخت لینک‌ها جلوگیری می‌کند.
-    const safeList = filterAddressFamily(sourceList, cfg).slice(0, Math.min(160, maxBaseAddresses));
+    const safeList = filterAddressFamily(sourceList, cfg).slice(0, Math.min(700, maxBaseAddresses));
     if (!Array.isArray(safeList) || safeList.length === 0) return;
     const decorated = [];
     safeList.forEach(item => {
@@ -3078,20 +3093,21 @@ export async function generateUserNodesList(userOrConfig, workerHost, queryOverr
     }
   }
 
-  // در حالت آدرس دستی، اگر مجموع نودها به سقف نرسید از استخر زندهٔ لبه پر می‌شود.
-  if (hasCustomPreferred) {
-    const customRequested = parseInt(
-      queryOverrides.limit ?? userOrConfig?.subNodeCount ?? cfg.subNodeCount ?? 0,
-      10
-    ) || 0;
-    const customBuilt = protoGroups.vless.length + protoGroups.trojan.length + protoGroups.ss.length + protoGroups.xhttp.length;
-    if (customRequested > 0 && customBuilt < customRequested) {
-      const activeProtoCount = [evEnabled, etEnabled, exEnabled, esEnabled].filter(Boolean).length || 1;
-      const perProto = Math.ceil((customRequested - customBuilt) / activeProtoCount) + 3;
-      const extraIps = pickStableAddresses(edgePool.ipv4, perProto * 2, addrSeed + '-custom-topup')
-        .map(ip => ({ ip, port: 443, isp: 'CF-Live' }));
-      if (extraIps.length) appendFromSource(extraIps);
-    }
+  // تأمین دقیق تعداد نودی که کاربر خواسته: اگر ترکیب طبیعی تنظیمات (پروتکل ×
+  // پورت × آدرس × کشور) کمتر از عدد او نود ساخت، از استخر لبه تا همان عدد پر
+  // می‌شود؛ اگر بیشتر ساخت، پایین‌تر با توزیع متوازن بریده می‌شود. بنابراین
+  // نه کف ثابتی وجود دارد نه سقف، و تعداد نهایی همیشه از تنظیمات می‌آید.
+  const builtMain = protoGroups.vless.length + protoGroups.trojan.length + protoGroups.ss.length + protoGroups.xhttp.length;
+  // فقط در حالت عددی و فقط وقتی کاربر آی‌پی را قفل نکرده است؛ در حالت آی‌پی
+  // ثابت هیچ آدرس تازه‌ای اضافه نمی‌شود تا قول «یک آی‌پی برای همه» حفظ شود.
+  if (nodeTarget && !fixedIpMode && builtMain < nodeTarget) {
+    const activeProtoCount = [evEnabled, etEnabled, exEnabled, esEnabled].filter(Boolean).length || 1;
+    const portVariantCount = Math.max(1, buildPortVariants(cfg).length);
+    const perAddress = Math.max(1, activeProtoCount * portVariantCount);
+    const needAddresses = Math.min(700, Math.ceil((nodeTarget - builtMain) / perAddress) + 4);
+    const extraIps = pickStableAddresses(edgePool.ipv4, needAddresses, addrSeed + '-exact-fill')
+      .map(ip => ({ ip, port: 443, isp: 'CF-Live' }));
+    if (extraIps.length) appendFromSource(extraIps);
   }
 
   const allEntries = [
@@ -3108,45 +3124,42 @@ export async function generateUserNodesList(userOrConfig, workerHost, queryOverr
     appendFromSource([{ ip: fallbackConnIp, port: 443, isp: 'Origin' }]);
   }
 
-  const subNodeCountRaw = queryOverrides.limit !== undefined
-    ? parseInt(queryOverrides.limit, 10)
-    : Number(userOrConfig?.subNodeCount ?? cfg.subNodeCount ?? 0);
-  // حتی در حالت خودکار (۰/نامعتبر) سقف سخت ۳۵۰ نود اعمال می‌شود؛
-  // مقدارهای بزرگ‌تر هم به همان سقف محدود می‌شوند.
-  const subNodeCount = Number.isFinite(subNodeCountRaw) && subNodeCountRaw > 0
-    ? Math.min(subNodeCountRaw, MAX_SUB_NODE_COUNT)
-    : MAX_SUB_NODE_COUNT;
-
-  // توزیع مساوی ترکیب‌ها (پروتکل × IPv4/IPv6/Domain) و بعد چرخش زمانی اختیاری
-  const balancedEntries = balanceComboEntries(allEntries, subNodeCount);
+  // توزیع مساوی ترکیب‌ها (پروتکل × IPv4/IPv6/Domain) تا تعداد هدف؛
+  // اگر کاربر عدد خواسته دقیقاً همان، و اگر ۰ گذاشته مجموعهٔ خودکار ~۸۰ نودی.
+  const balancedEntries = balanceComboEntries(allEntries, nodeTarget || 0);
   const rotatedLinks = rotateIpListByTimeBucket(balancedEntries, cfg.ipRotation || 'off');
 
-  // اعمال نام گویا (کشور/نوع نود/خانوادهٔ آدرس) + سقف تعداد نود ساب‌لینک کاربر
-  const finalized = finalizeMiliSubscriptionLinks(rotatedLinks, subNodeCount);
+  // اعمال نام گویا (کشور/نوع نود/خانوادهٔ آدرس) + برش نهایی روی تعداد هدف
+  const finalized = finalizeMiliSubscriptionLinks(rotatedLinks, nodeTarget || 0);
 
   // خانوادهٔ WARP (WARP / WARP PRO / WARP چندلوکیشن) در انتهای ساب‌لینک با نام اختصاصی خودش
   const warpAllowed = !protoFilter || protoFilter === 'warp' || protoFilter === 'wireguard';
-  // WARP و WARP PRO بدون نیاز به هیچ تنظیمی همیشه حاضرند؛ فقط حذف کامل آن‌ها
-  // با ?proto=vless (یا پروتکل دیگر) یا ?nowarp=1 ممکن است.
-  const nowarp = String(queryOverrides.nowarp || '') === '1'
-    || (cfg.warp === 'no' && cfg.warpPro === 'no' && cfg.warpMl === 'no');
+  // WARP فقط وقتی می‌آید که در تنظیمات روشن باشد؛ هیچ نودی بدون درخواست کاربر
+  // به ساب اضافه نمی‌شود (نه کف، نه سقف).
+  const warpOn = isEnabledValue(cfg.warp, false)
+    || isEnabledValue(cfg.warpPro, false)
+    || isEnabledValue(cfg.warpMl, false);
+  const nowarp = String(queryOverrides.nowarp || '') === '1' || !warpOn;
   // در حالت آی‌پی ثابت، نودهای WARP هم ساخته نمی‌شوند تا هیچ نودی با آی‌پی/کشور
   // متفاوت در کلاینت نباشد و قول «آی‌پی ثابت» واقعاً حفظ شود.
   const warpLinks = warpAllowed && !domainMode && !ipv6Mode && !fixedIpMode && !egressCountryMode && !nowarp
-    ? await buildWarpFamilyLinks(cfg, { always: true })
+    ? await buildWarpFamilyLinks(cfg, { always: false })
     : [];
 
   // ساب‌لینک فقط نود واقعی دارد: نودهای «اطلاع‌رسانی» با آدرس 127.0.0.1 در کلاینت
   // کار نمی‌کردند و کاربر فکر می‌کرد نود خراب است؛ دیگر تزریق نمی‌شوند.
-  // سقف روی مجموع نودهای اصلی و WARP اعمال می‌شود؛ جای WARP حفظ می‌شود
-  // و اگر لازم شد فقط از انتهای نودهای اصلی کم می‌کنیم.
+  // WARP هم مثل بقیهٔ نودها داخل همان بودجهٔ تعداد هدف می‌نشیند تا ساب
+  // بهینه بماند؛ فقط در صورت کمبود جا، جای WARP در انتها حفظ می‌شود.
   const combined = [...finalized, ...warpLinks];
-  const result = combined.length <= MAX_SUB_NODE_COUNT
+  const combinedLimit = nodeTarget
+    ? nodeTarget
+    : Math.min(MAX_SUB_NODE_COUNT, combined.length);
+  const result = combined.length <= combinedLimit
     ? combined
     : [
-        ...finalized.slice(0, Math.max(0, MAX_SUB_NODE_COUNT - warpLinks.length)),
+        ...finalized.slice(0, Math.max(0, combinedLimit - warpLinks.length)),
         ...warpLinks
-      ].slice(0, MAX_SUB_NODE_COUNT);
+      ].slice(0, combinedLimit);
   rememberNodes(cachedKey, result);
   return result;
 }

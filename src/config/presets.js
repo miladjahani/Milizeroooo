@@ -1,21 +1,35 @@
 // ============================================================================
-// miliconfig v3.2 - پریست‌های ساخت سریع کاربر
-// هر پریست تنظیمات موتور مخصوص خودش را دارد (پروتکل، فرگمنت، خروجی، WARP و...)
-// و کشورهای استخر آی‌پی خودش را برای دکمه‌های گرد ساخت سریع اعلام می‌کند.
+// miliconfig v3.20 - پریست‌های ساخت سریع کاربر
+// هر پریست تنظیمات موتور مخصوص خودش را دارد (فرگمنت، خروجی، WARP و...).
+// قاعدهٔ ثابت نسخهٔ ۳.۲۰: پروتکل همهٔ پریست‌ها فقط VLESS است و پورت‌ها همیشه
+// ۴۴۳ (TLS) و ۸۰ (HTTP) هستند؛ بقیهٔ تنظیمات سبک هر پریست تعیین می‌کند.
+// استخر آدرس هر پریست هم «۵ آی‌پی از هر کشور + IPv6 + دامنه» است.
 // ============================================================================
 
 import {
   CONFIG_DEFAULTS,
   DIRECT_DOMAINS,
   normalizeEffectiveConfig,
-  OFFICIAL_DIRECT_IPS,
   OFFICIAL_DIRECT_IPV6
 } from './defaults.js';
 import { EDGE_PROXY_IPS, GLOBAL_HTTP_SOURCES, GLOBAL_SOCKS5_SOURCES } from './sources.js';
+import { IPV6_POOL, pickPoolIpsPerCountry, poolCountryName } from './ipPool.js';
 
-// استخر آدرس هر کاربر: IPv4 از مخزن ۶۹۶تایی، IPv6، دامنه، ProxyIP و فیدهای
-// SOCKS/HTTP. آدرس‌های تکراری کاربران قبلی کنار گذاشته می‌شوند تا هر کاربر
-// مجموعهٔ اختصاصی خودش را بگیرد و آی‌پی بین کاربران اشباع نشود.
+// حداقل‌های مشترک همهٔ پریست‌ها: فقط VLESS روی ۴۴۳ و ۸۰
+const VLESS_ONLY_BASE = {
+  ev: 'yes', // VLESS روشن
+  et: 'no', // Trojan خاموش
+  ex: 'no', // xHTTP خاموش
+  es: 'no', // Shadowsocks خاموش
+  ports: '443',
+  httpPorts: '80',
+  tcp: 'yes',
+  udp: 'yes'
+};
+
+// استخر آدرس هر کاربر: IPv4 از مخزن (به‌صورت پیش‌فرض ۵ آی‌پی از هر کشور)،
+// IPv6 از استخر نسخهٔ ۶ و دامنه‌ها از فهرست مستقیم. آدرس‌های تکراری کاربران
+// قبلی کنار گذاشته می‌شوند تا هر کاربر مجموعهٔ اختصاصی خودش را بگیرد.
 export function collectUserAddressUsage(users = []) {
   const hosts = new Set();
   const urls = new Set();
@@ -60,43 +74,46 @@ export function buildRandomUserAddressMix(options = {}) {
   const manualUrls = String(options.extraYxURL || '').split(',').map(s => s.trim()).filter(Boolean);
   manualYx.forEach(line => {
     let host = line.split('#')[0].trim().replace(/^[a-z0-9+.-]+:\/\//i, '').split('@').pop();
-    if (host.startsWith('[')) host = host.slice(1, host.indexOf(']'));
+    if (host.startsWith('[')) host = host.slice(0, host.indexOf(']'));
     else if ((host.match(/:/g) || []).length === 1) host = host.split(':')[0];
     if (host) used.hosts.add(host.toLowerCase());
   });
   manualUrls.forEach(url => used.urls.add(url));
 
-  // دکمه‌های آماده فقط از منابع موتور (cfnew/Nexus) تغذیه می‌شوند؛ استخر ۶۹۶
-  // آی‌پی دیگر به‌صورت خودکار داخل ساب کاربران ریخته نمی‌شود. کاربر می‌تواند
-  // همان استخر را دستی از دکمهٔ «تصادفی» یا اسکنر به yx اضافه کند.
-  // آی‌پی‌های رسمی Anycast مشترک‌اند و منحصر به یک کاربر نیستند؛ اشتراک آن‌ها
-  // مشکلی ایجاد نمی‌کند و اتفاقاً باعث می‌شود همهٔ کاربران همان موتور را ببینند.
-  const ipv4Source = OFFICIAL_DIRECT_IPS.map(ip => ({ ip, cc: '', label: 'CF-Clean' }));
-  const ipv4Seen = new Set();
+  // IPv4: ۵ آی‌پی تصادفی از هر کشور استخر (کشورهای پریست یا همهٔ کشورها).
+  // آی‌پی‌های مصرف‌شدهٔ کاربران قبلی رد می‌شوند تا ساب‌ها روی هم نیفتند.
+  const perCountry = Math.max(1, parseInt(options.perCountry ?? 5, 10) || 5);
   const ipv4 = [];
-  for (const item of mixShuffle(ipv4Source, random)) {
-    if (ipv4.length >= (options.ipv4Count ?? 12)) break;
+  for (const item of mixShuffle(pickPoolIpsPerCountry(perCountry, options.poolCountries || '', random), random)) {
     const host = String(item.ip || '').toLowerCase();
-    if (!host || ipv4Seen.has(host)) continue;
-    ipv4Seen.add(host);
-    ipv4.push({ host, label: item.label, cc: item.cc });
+    if (!host || used.hosts.has(host)) continue;
+    used.hosts.add(host);
+    ipv4.push({ host, label: poolCountryName(item.cc), cc: item.cc });
   }
 
+  // IPv6: ترکیب استخر نسخهٔ ۶ (نسخهٔ ۳.۱۷) با آی‌پی‌های رسمی کلادفلر
+  const ipv6Count = Math.max(0, parseInt(options.ipv6Count ?? 3, 10) || 0);
   const ipv6 = [];
-  for (const host of mixShuffle(OFFICIAL_DIRECT_IPV6, random)) {
-    if (ipv6.length >= (options.ipv6Count ?? 2)) break;
-    const key = String(host || '').toLowerCase();
-    if (!key || ipv6.includes(key)) continue;
+  const v6Seen = new Set();
+  for (const host of mixShuffle([...IPV6_POOL, ...OFFICIAL_DIRECT_IPV6], random)) {
+    if (ipv6.length >= ipv6Count) break;
+    const key = String(host || '').trim().toLowerCase();
+    if (!key || v6Seen.has(key) || used.hosts.has(key)) continue;
+    v6Seen.add(key);
+    used.hosts.add(key);
     ipv6.push(key);
   }
 
+  // دامنه‌ها: آدرس نود همان دامنهٔ مستقیم کلادفلر است (برای پینگ سالم)
+  const domainCount = Math.max(0, parseInt(options.domainCount ?? 4, 10) || 0);
   const domainSeen = new Set();
   const domains = [];
   for (const item of mixShuffle(DIRECT_DOMAINS, random)) {
-    if (domains.length >= (options.domainCount ?? 6)) break;
+    if (domains.length >= domainCount) break;
     const host = String(item.domain || '').toLowerCase();
-    if (!host || domainSeen.has(host)) continue;
+    if (!host || domainSeen.has(host) || used.hosts.has(host)) continue;
     domainSeen.add(host);
+    used.hosts.add(host);
     domains.push({ host, label: item.name || host });
   }
 
@@ -158,7 +175,7 @@ export const USER_PRESETS = {
     id: 'iran-fast',
     title: 'ایران — پرسرعت و ضد فیلتر (پیشنهادی)',
     subtitle: 'همراه اول · ایرانسل · مخابرات · دور زدن فیلتر Pages.dev',
-    badges: ['فرگمنت 10-30/100-200', 'SNI ضد DPI', 'آی‌پی تمیز از مخزن آلمان'],
+    badges: ['VLESS · 443/80', 'فرگمنت 10-30/100-200', '۵ آی‌پی از هر کشور'],
     recommended: true,
     nodeScope: 'all',
     subNodeCount: 0,
@@ -168,11 +185,11 @@ export const USER_PRESETS = {
     startOnFirstUse: true,
     poolCountries: 'DE',
     poolCount: 8,
+    poolPerCountry: 5,
+    poolIpv6: 3,
+    poolDomains: 4,
     configOverrides: {
-      ev: 'yes',
-      et: 'no',
-      ex: 'no',
-      es: 'no', // شادوساکس پیش‌فرض خاموش (امکانات اضافهٔ کانال)
+      ...VLESS_ONLY_BASE,
       fp: 'chrome',
       frag: 'yes',
       fragmentPreset: 'mci',
@@ -193,15 +210,16 @@ export const USER_PRESETS = {
       proxyMode: 'manual_proxyip',
       proxyRegion: 'DE',
       ipRotation: 'off',
-      tcp: 'yes',
-      udp: 'yes'
+      warp: 'yes',
+      warpCount: '3',
+      warpMasque: 'no'
     }
   },
   'pages-iran': {
     id: 'pages-iran',
     title: 'ایران — ضد فیلتر قوی (ویژه Pages.dev فیلترشده)',
     subtitle: 'عبور از فیلترینگ SNI و مسدودی دامنهٔ pages.dev و workers.dev',
-    badges: ['xHTTP + VLESS', 'ECH + DoH', 'پورت‌های متنوع TLS/HTTP'],
+    badges: ['VLESS · 443/80', 'ECH + DoH', 'فرگمنت خاموش'],
     recommended: false,
     nodeScope: 'all',
     subNodeCount: 0,
@@ -211,11 +229,11 @@ export const USER_PRESETS = {
     startOnFirstUse: true,
     poolCountries: 'DE,NL',
     poolCount: 8,
+    poolPerCountry: 5,
+    poolIpv6: 3,
+    poolDomains: 4,
     configOverrides: {
-      ev: 'yes',
-      et: 'no',
-      ex: 'yes',
-      es: 'no',
+      ...VLESS_ONLY_BASE,
       fp: 'chrome',
       alpn: 'h2,http/1.1',
       frag: 'no',
@@ -237,15 +255,16 @@ export const USER_PRESETS = {
       proxyMode: 'manual_proxyip',
       proxyRegion: 'NL',
       ipRotation: 'off',
-      tcp: 'yes',
-      udp: 'yes'
+      warp: 'yes',
+      warpCount: '3',
+      warpMasque: 'no'
     }
   },
   'iran-heavy': {
     id: 'iran-heavy',
     title: 'ایران — مصرف سنگین (نامحدود)',
-    subtitle: 'استریم · بازی · دانلود',
-    badges: ['VLESS + Trojan', 'بدون فرگمنت', 'خروجی ترکیه'],
+    subtitle: 'استریم · بازی · دانلود · OpenVPN',
+    badges: ['VLESS · 443/80', 'بدون فرگمنت', 'OpenVPN + WARP'],
     recommended: false,
     nodeScope: 'all',
     subNodeCount: 0,
@@ -255,12 +274,12 @@ export const USER_PRESETS = {
     startOnFirstUse: true,
     poolCountries: 'TR,DE',
     poolCount: 8,
+    poolPerCountry: 5,
+    poolIpv6: 3,
+    poolDomains: 4,
     configOverrides: {
-      ev: 'yes',
-      et: 'yes',
-      ex: 'no',
-      es: 'no',
-      fp: 'chrome',
+      ...VLESS_ONLY_BASE,
+      fp: 'safari',
       frag: 'no',
       fragmentPreset: 'off',
       fragmentLength: '50-100',
@@ -280,15 +299,20 @@ export const USER_PRESETS = {
       proxyMode: 'manual_proxyip',
       proxyRegion: 'TR',
       ipRotation: 'off',
-      tcp: 'yes',
-      udp: 'yes'
+      warp: 'yes',
+      warpCount: '3',
+      warpMasque: 'no',
+      ovpn: 'yes',
+      ovpnCount: '4',
+      ovpnProto: 'auto',
+      ovpnTuning: 'all'
     }
   },
   'international': {
     id: 'international',
     title: 'بین‌المللی — بدون فرگمنت',
     subtitle: 'اینترنت بدون محدودیت · سرعت حداکثری',
-    badges: ['بدون فرگمنت', 'WARP MASQUE', 'خروجی مستقیم'],
+    badges: ['VLESS · 443/80', 'WARP MASQUE', 'بدون فرگمنت'],
     recommended: false,
     nodeScope: 'all',
     subNodeCount: 0,
@@ -298,11 +322,11 @@ export const USER_PRESETS = {
     startOnFirstUse: true,
     poolCountries: 'US,DE,GB,NL',
     poolCount: 8,
+    poolPerCountry: 5,
+    poolIpv6: 3,
+    poolDomains: 4,
     configOverrides: {
-      ev: 'yes',
-      et: 'yes',
-      ex: 'no',
-      es: 'no',
+      ...VLESS_ONLY_BASE,
       fp: 'safari',
       alpn: 'h2,http/1.1',
       frag: 'no',
@@ -321,17 +345,17 @@ export const USER_PRESETS = {
       proxyMode: 'manual_proxyip',
       proxyRegion: 'IAD',
       ipRotation: 'off',
+      warp: 'yes',
+      warpCount: '3',
       warpMasque: 'yes',
-      warpMasqueCount: '2',
-      tcp: 'yes',
-      udp: 'yes'
+      warpMasqueCount: '2'
     }
   },
   'multi-location': {
     id: 'multi-location',
     title: 'چند لوکیشن واقعی — ProxyIP',
     subtitle: 'خروجی هر نود از کشور خودش؛ آدرس نود فقط برای پینگ',
-    badges: ['۱۲ خروجی واقعی', 'VLESS + Trojan + SS', 'Placement خاموش'],
+    badges: ['VLESS · 443/80', '۱۲ خروجی واقعی', '۵ کشور در ساب'],
     recommended: false,
     nodeScope: 'all',
     subNodeCount: 0,
@@ -341,11 +365,11 @@ export const USER_PRESETS = {
     startOnFirstUse: true,
     poolCountries: 'DE,NL,US,TR,FR,GB',
     poolCount: 12,
+    poolPerCountry: 2,
+    poolIpv6: 2,
+    poolDomains: 3,
     configOverrides: {
-      ev: 'yes',
-      et: 'yes',
-      ex: 'no',
-      es: 'yes',
+      ...VLESS_ONLY_BASE,
       fp: 'firefox',
       frag: 'no',
       fragmentPreset: 'off',
@@ -366,20 +390,19 @@ export const USER_PRESETS = {
       placement: 'off',
       proxyMode: 'multi_cmliu',
       proxyRegion: 'DE',
-      proxyMultiRegions: 'DE,NL,UK,FR,FI,SE,CH,SG,JP,KR,HK,IAD',
+      proxyMultiRegions: 'DE,NL,GB,FR,FI,SE,CH,SG,JP,KR,HK,US',
       ipRotation: 'off',
-      warp: 'no',
+      warp: 'yes',
+      warpCount: '2',
       warpMl: 'no',
-      warpCount: '0',
-      tcp: 'yes',
-      udp: 'yes'
+      warpMasque: 'no'
     }
   },
   'nexus-clean': {
     id: 'nexus-clean',
     title: 'آی‌پی تمیز — خروجی کشور',
-    subtitle: 'آی‌پی‌های تمیز · کشور خروجی یکدست · VLESS + Trojan',
-    badges: ['آی‌پی تمیز', 'ProxyIP کشوری', 'فرگمنت سبک'],
+    subtitle: 'آی‌پی‌های تمیز · کشور خروجی یکدست',
+    badges: ['VLESS · 443/80', 'ProxyIP کشوری', 'فرگمنت سبک'],
     recommended: false,
     nodeScope: 'all',
     subNodeCount: 0,
@@ -389,11 +412,11 @@ export const USER_PRESETS = {
     startOnFirstUse: true,
     poolCountries: 'DE,NL,US,GB',
     poolCount: 8,
+    poolPerCountry: 5,
+    poolIpv6: 3,
+    poolDomains: 4,
     configOverrides: {
-      ev: 'yes',
-      et: 'yes',
-      ex: 'no',
-      es: 'no',
+      ...VLESS_ONLY_BASE,
       sourceEngine: 'nexus',
       region: 'DE',
       frag: 'yes',
@@ -410,15 +433,16 @@ export const USER_PRESETS = {
       proxyMode: 'manual_proxyip',
       proxyRegion: 'DE',
       ipRotation: 'off',
-      tcp: 'yes',
-      udp: 'yes'
+      warp: 'yes',
+      warpCount: '3',
+      warpMasque: 'no'
     }
   },
   'direct-only': {
     id: 'direct-only',
     title: 'فقط سرور اصلی (بدون CDN)',
     subtitle: 'وقتی مسیر CDN مشکل دارد یا تست خود سرور',
-    badges: ['فقط نود سرور اصلی', 'بدون لوکیشن', 'بدون فرگمنت'],
+    badges: ['VLESS · 443/80', 'فقط نود سرور اصلی', 'بدون لوکیشن'],
     recommended: false,
     nodeScope: 'origin',
     subNodeCount: 0,
@@ -426,8 +450,13 @@ export const USER_PRESETS = {
     expireDays: 0,
     ipLimit: 50,
     startOnFirstUse: true,
+    poolCountries: '',
+    poolCount: 0,
+    poolPerCountry: 0,
+    poolIpv6: 0,
+    poolDomains: 0,
     configOverrides: {
-      ev: 'yes',
+      ...VLESS_ONLY_BASE,
       ena: 'yes',
       epd: 'no',
       epi: 'no',
@@ -446,7 +475,10 @@ export function buildUserDefaultConfig(basePanelConfig = {}, presetId = 'iran-fa
     ...CONFIG_DEFAULTS,
     ...(basePanelConfig || {}),
     ...(preset.configOverrides || {}),
-    subNodeCount: 0, // ۰ = خودکار؛ موتور cfnew خودش ترکیب آدرس/پورت/پروتکل را می‌سازد
+    // ۰ = خودکار؛ موتور دقیقاً بر اساس تنظیمات (پروتکل، پورت، آدرس، کشور)
+    // نود می‌سازد و هیچ کف/سقف ثابتی اعمال نمی‌شود.
+    subNodeCount: 0,
     ...(customOverrides || {})
   });
 }
+

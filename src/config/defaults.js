@@ -44,11 +44,16 @@ import {
 
 export const BRAND_NAME = 'miliconfig';
 export const BRAND_UPPER = 'MILICONFIG';
-export const VERSION = 'v3.16.1';
+export const VERSION = 'v3.20.0';
 export const DEFAULT_ADMIN_UUID = '351c9981-04b6-4103-aa4b-864aa9c91469';
 
 // سقف سخت تعداد نودهای هر ساب‌لینک؛ حالت خودکار هم بیشتر از این نود نمی‌سازد.
-export const MAX_SUB_NODE_COUNT = 350;
+// محافظ سخت CPU ورکر؛ سقف کاربردی نیست و فقط جلوی تولید هزاران نود را می‌گیرد.
+// تعداد واقعی نودها دقیقاً از تنظیمات کاربر (پروتکل، پورت، آدرس، کشور) می‌آید.
+export const MAX_SUB_NODE_COUNT = 1200;
+// بودجهٔ تولید نودهای چندلوکیشن در حالت خودکار (تعداد ۰)؛ نه کف است نه سقف
+// کاربردی و فقط مانع پخش‌شدن بی‌رویهٔ چند کشور در حالت خودکار می‌شود.
+export const AUTO_SUB_NODE_COUNT = 80;
 // ساب‌لینک اصلی مدیر هم از همان سقف پیروی می‌کند؛ ساب‌های کاربران از تنظیم خودشان.
 export const ADMIN_SUB_NODE_COUNT = MAX_SUB_NODE_COUNT;
 export const MAX_USERS_LIMIT = 5;
@@ -851,7 +856,7 @@ export function normalizeEffectiveConfig(rawConfig = {}) {
   // حذف HTTP فقط با سوییچ صریح dkby انجام می‌شود.
   snap.alpn = normalizeAlpn(snap.alpn);
   const parsedCount = parseInt(snap.subNodeCount, 10);
-  // ۰ = خودکار (موتور خودش تعداد نودها را تا سقف ۳۵۰ تعیین می‌کند)
+  // ۰ = خودکار (موتور بر اساس تنظیمات، مجموعهٔ متعادل ~۸۰ نودی می‌سازد)
   snap.subNodeCount = Number.isFinite(parsedCount) && parsedCount >= 0
     ? Math.min(parsedCount, MAX_SUB_NODE_COUNT)
     : 0;

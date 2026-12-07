@@ -42,6 +42,8 @@ globalThis.fetch = async (url) => {
 const { generateUserNodesList, parseOpenVpnList, buildOvpnVariant, resolveOvpnTuningPresets } = await import('../src/subscription/generator.js');
 const { generateClashConfig, generateSingboxConfig } = await import('../src/subscription/converters.js');
 const { CONFIG_DEFAULTS, MAX_SUB_NODE_COUNT, normalizePlacementValue, resolveProxyIpValue } = await import('../src/config/defaults.js');
+const { USER_PRESETS, buildRandomUserAddressMix } = await import('../src/config/presets.js');
+const { IP_POOL, IPV6_POOL, IP_POOL_COUNTRIES, IP_POOL_COUNTRY_NAMES, pickPoolIpsPerCountry } = await import('../src/config/ipPool.js');
 
 const WORKER = 'panel.example.com';
 const UUID = '351c9981-04b6-4103-aa4b-864aa9c01469';
@@ -256,7 +258,7 @@ check(
     `${autoOne.length} → ${autoSix.length}`
   );
 
-  // حتی اگر درخواست ۵۰۰ نود بدهد، سقف سخت ۳۵۰ باید حفظ شود.
+  // عدد صریح تنظیمات باید دقیقاً رعایت شود (بدون سقف ۳۵۰ قدیمی).
   const manyAddresses = Array.from({ length: 20 }, (_, i) => `104.16.${i + 1}.20:443#n${i}`).join(',');
   const many = await build({
     ena: 'no', epi: 'yes', yxby: 'no', yx: manyAddresses,
@@ -265,8 +267,8 @@ check(
     warp: 'no', warpPro: 'no', warpMl: 'no', warpMasque: 'no', ovpn: 'no'
   });
   check(
-    'سقف سخت ۳۵۰ نود برای ساب‌های بزرگ',
-    many.length > 0 && many.length <= MAX_SUB_NODE_COUNT,
+    'عدد نود درخواستی دقیقاً رعایت می‌شود (بدون سقف ۳۵۰ قدیمی)',
+    many.length === 500 && many.length <= MAX_SUB_NODE_COUNT,
     `${many.length} نود`
   );
 
@@ -425,6 +427,61 @@ check(
 
   const esEgress = await resolveCountryEgressProxies('ES', {});
   check('خروجی کشور ES از پراکسی واقعی است', esEgress.proxies.length > 0 && scanned.scannedProxiesFor('ES').some(item => esEgress.proxies.includes(item.value)));
+}
+
+// ۴) نسخهٔ ۳.۲۰ — پریست‌های VLESS-only، پورت ۴۴۳/۸۰ و پروفایل آدرس ۵-از-هر-کشور
+{
+  const badPresets = Object.values(USER_PRESETS).filter(preset => {
+    const c = preset.configOverrides || {};
+    return c.ev !== 'yes' || c.et !== 'no' || c.ex !== 'no' || c.es !== 'no'
+      || c.ports !== '443' || c.httpPorts !== '80';
+  });
+  check(
+    'همهٔ دکمه‌های آماده فقط VLESS روی پورت ۴۴۳ و ۸۰ هستند',
+    badPresets.length === 0,
+    badPresets.map(p => p.id).join(',') || 'همه سالم'
+  );
+
+  const oneCountry = buildRandomUserAddressMix({ poolCountries: 'DE', perCountry: 5, ipv6Count: 3, domainCount: 4 });
+  const twoCountries = buildRandomUserAddressMix({ poolCountries: 'DE,NL', perCountry: 5, ipv6Count: 3, domainCount: 4 });
+  check(
+    'استخر آدرس پریست: ۵ آی‌پی از هر کشور + IPv6 + دامنه',
+    oneCountry.counts.ipv4 === 5 && twoCountries.counts.ipv4 === 10
+      && oneCountry.counts.ipv6 >= 1 && oneCountry.counts.domain >= 1,
+    `DE=${oneCountry.counts.ipv4} DE+NL=${twoCountries.counts.ipv4} v6=${oneCountry.counts.ipv6} dom=${oneCountry.counts.domain}`
+  );
+
+  check(
+    'آدرس‌های پریست شامل IPv6 و دامنه در yx هستند',
+    /\[.*:.*\]#IPv6/.test(oneCountry.yx) && oneCountry.yx.split(',').length >= 9,
+    oneCountry.yx.split(',').length + ' خط'
+  );
+
+  const perCountry = pickPoolIpsPerCountry(5, 'DE');
+  check(
+    'انتخاب کشوری استخر ۵ آی‌پی یکتا می‌دهد',
+    perCountry.length === 5 && new Set(perCountry.map(i => i.ip)).size === 5
+  );
+
+  check(
+    'استخر آی‌پی نسخهٔ ۳.۲۰: بیش از ۴۷۰۰ آی‌پی در ۶۰+ کشور و ۶۰۰+ آی‌پی نسخهٔ ۶',
+    IP_POOL.length > 4700 && IP_POOL_COUNTRIES.length >= 60 && IPV6_POOL.length > 600
+      && IP_POOL_COUNTRIES.every(c => IP_POOL_COUNTRY_NAMES[c.cc]),
+    `${IP_POOL.length} آی‌پی · ${IP_POOL_COUNTRIES.length} کشور · ${IPV6_POOL.length} IPv6`
+  );
+
+  const exact = await build({
+    ena: 'no', epi: 'yes', yxby: 'no',
+    yx: Array.from({ length: 4 }, (_, i) => `104.16.${i + 1}.30:443#n${i}`).join(','),
+    ev: 'yes', et: 'no', ex: 'no', es: 'no',
+    ports: '443', httpPorts: '80', subNodeCount: 12,
+    warp: 'no', warpPro: 'no', warpMl: 'no', warpMasque: 'no', ovpn: 'no'
+  });
+  check(
+    'موتور، تعداد درخواستی کمتر از منابع را دقیقاً می‌سازد (بدون کف)',
+    exact.length === 12,
+    `${exact.length} نود`
+  );
 }
 
 const failed = results.filter(r => !r.pass);

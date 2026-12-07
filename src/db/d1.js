@@ -38,13 +38,11 @@ const memoryStore = {
 };
 let schemaInitPromise = null;
 
-// ۰ یعنی «خودکار»؛ تعداد نهایی را موتور بر اساس پروتکل‌ها، پورت‌ها و
-// آدرس‌های موجود می‌سازد. مقادیر ۵۰/۱۰۰ فقط سقف‌های قدیمی بودند و به
-// حالت خودکار مهاجرت می‌کنند تا ساب‌های موجود هم دیگر بریده نشوند.
+// ۰ یعنی «خودکار»؛ هر عدد مثبت دیگری دقیقاً همان تعداد نود را می‌سازد
+// (بدون کف و بدون سقف کاربردی). فقط محافظ CPU ورکر اعمال می‌شود.
 function normalizeNodeLimit(value) {
   const parsed = parseInt(value, 10);
   if (!Number.isFinite(parsed) || parsed <= 0) return 0;
-  if (parsed === 50 || parsed === 100) return 0;
   return Math.min(parsed, MAX_SUB_NODE_COUNT);
 }
 
@@ -1086,6 +1084,10 @@ export async function createUser(env = {}, payload = {}, clientIp = '') {
     : buildRandomUserAddressMix({
         existingUsers: currentUsers,
         poolCountries: presetDef.poolCountries,
+        // پروفایل آدرس نسخهٔ ۳.۲۰: ۵ آی‌پی از هر کشور + IPv6 + دامنه
+        perCountry: presetDef.poolPerCountry ?? 5,
+        ipv6Count: presetDef.poolIpv6 ?? 3,
+        domainCount: presetDef.poolDomains ?? 4,
         extraYx: manualYx,
         extraYxURL: manualYxURL
       });

@@ -29,7 +29,7 @@ import {
 } from './subscription/generator.js';
 import { buildWarpMasqueBundle } from './subscription/masqueBundle.js';
 import { buildZip, isPrivateOrReservedTarget, timingSafeEqualStr } from './core/utils.js';
-import { IP_POOL, IP_POOL_COUNTRIES, IP_POOL_SIZE, poolSubscriptionText } from './config/ipPool.js';
+import { IP_POOL, IP_POOL_COUNTRIES, IP_POOL_SIZE, IPV6_POOL, poolRandomAddressLines, poolSubscriptionText } from './config/ipPool.js';
 import {
   handleAuthApi,
   handleAutoUpdateSetupApi,
@@ -302,12 +302,31 @@ export default {
           }
           const rawCount = String(url.searchParams.get('count') || '').trim();
           const count = Math.min(Math.max(parseInt(rawCount, 10) || IP_POOL_SIZE, 1), IP_POOL_SIZE);
-          const body = poolSubscriptionText({
-            count,
-            country: url.searchParams.get('country') || url.searchParams.get('cc') || '',
-            port: url.searchParams.get('port') || '',
-            countryLabel: /^(1|yes|true)$/i.test(String(url.searchParams.get('label') || ''))
-          });
+          const country = url.searchParams.get('country') || url.searchParams.get('cc') || '';
+          const perCountry = Math.max(0, parseInt(String(url.searchParams.get('percountry') || ''), 10) || 0);
+          const family = String(url.searchParams.get('family') || '').toLowerCase();
+          let body;
+          if (family === 'ipv6') {
+            // فقط آی‌پی‌های نسخهٔ ۶ (استخر نسخهٔ ۳.۱۷)
+            const v6Count = Math.min(Math.max(parseInt(rawCount, 10) || 20, 1), IPV6_POOL.length);
+            body = IPV6_POOL.slice(0, v6Count).join('\n') + '\n';
+          } else if (perCountry > 0 || family === 'all') {
+            // حالت تصادفی پیشرفته: ۵ آی‌پی از هر کشور + IPv6 + دامنه‌محور
+            body = poolRandomAddressLines({
+              perCountry: perCountry || 5,
+              country,
+              port: url.searchParams.get('port') || '',
+              ipv6Count: Math.max(0, parseInt(String(url.searchParams.get('ipv6') || '2'), 10) || 2),
+              countryLabel: !/^(0|no|false)$/i.test(String(url.searchParams.get('label') || '1'))
+            }).join('\n') + '\n';
+          } else {
+            body = poolSubscriptionText({
+              count,
+              country,
+              port: url.searchParams.get('port') || '',
+              countryLabel: /^(1|yes|true)$/i.test(String(url.searchParams.get('label') || ''))
+            });
+          }
           return new Response(body, {
             status: 200,
             headers: {

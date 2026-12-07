@@ -21,7 +21,7 @@ import {
   TELEGRAM_SUPPORT,
   VERSION
 } from '../config/defaults.js';
-import { IP_POOL, IP_POOL_COUNTRIES, IP_POOL_COUNTRY_NAMES } from '../config/ipPool.js';
+import { IP_POOL, IP_POOL_COUNTRIES, IP_POOL_COUNTRY_NAMES, IPV6_POOL } from '../config/ipPool.js';
 import { USER_PRESETS } from '../config/presets.js';
 import { EDGE_VIP_COUNTRIES } from '../config/sources.js';
 import { FAVICON_DATA_URI, SHIELD_LOGO_SVG, icon, stripEmoji } from './icons.js';
@@ -170,6 +170,7 @@ export function renderAdminDashboardHtml(initialData = {}) {
     ipPool: IP_POOL,
     ipPoolCountries: IP_POOL_COUNTRIES,
     ipPoolCountryNames: IP_POOL_COUNTRY_NAMES,
+    ipv6Pool: IPV6_POOL,
     ipPoolPath: '/ips',
     maxUsersLimit: MAX_USERS_LIMIT,
     telegramSupport: TELEGRAM_SUPPORT,
@@ -4263,7 +4264,7 @@ ${PWA_HEAD_TAGS}
             <div class="help-card">
               <h4>${icon('gauge')} تعداد نود هر کاربر</h4>
               <ul>
-                <li>تعداد نود به‌صورت خودکار از ترکیب پروتکل‌های فعال، آدرس‌های موجود و حالت‌های پورت ساخته می‌شود؛ مقدار ۰ یعنی خودکار و حداکثر ${MAX_SUB_NODE_COUNT} نود.</li>
+                <li>تعداد نود دقیقاً از تنظیمات همان کاربر ساخته می‌شود (پروتکل‌های فعال، پورت‌ها، آدرس‌ها و کشور خروجی)؛ هیچ کف و سقف ثابتی ندارد. مقدار ۰ یعنی خودکار (دقیقاً هرچه ترکیب تنظیمات بسازد) و هر عدد دیگر همان تعداد را دقیقاً می‌سازد؛ فقط محافظ CPU ورکر در ${MAX_SUB_NODE_COUNT} نود است.</li>
                 <li>آدرس‌ها از همهٔ مخزن‌ها (IPv4، IPv6، دامنه، ProxyIP و SOCKS/HTTP) انتخاب می‌شوند.</li>
                 <li>هر کاربر آدرس‌های اختصاصی می‌گیرد؛ آدرس کاربران قبلی دوباره استفاده نمی‌شود.</li>
               </ul>
@@ -5854,12 +5855,12 @@ ${PWA_HEAD_TAGS}
     }).join('');
     var subPath = INITIAL_DATA.ipPoolPath || '/ips';
     return '<div class="ip-pool" data-pool-for="' + field.key + '">' +
-      '<span class="ip-pool-title">انتخاب تصادفی از استخر ' + pool.length + ' آی‌پی:</span>' +
+      '<span class="ip-pool-title">استخر ' + pool.length + ' آی‌پی · بدون انتخاب کشور = ۵ آی‌پی از هر کشور + IPv6 + دامنه:</span>' +
       '<input class="ip-pool-count" type="number" min="1" max="64" step="1" value="5" aria-label="تعداد آی‌پی">' +
       '<select class="ip-pool-country" aria-label="کشور">' + opts + '</select>' +
       '<button class="btn sm" type="button" data-pool-fill="' + field.key + '">' + ICO.refresh + ' تصادفی</button>' +
       '<a class="btn sm ghost" href="' + subPath + '" target="_blank" rel="noopener">' + ICO.link + ' ساب لیست</a>' +
-      '<span class="ip-pool-meta">ساب: ' + subPath + '?count=10&amp;country=DE&amp;port=443&amp;label=1</span>' +
+      '<span class="ip-pool-meta">ساب: ' + subPath + '?percountry=5&amp;country=DE&amp;port=443</span>' +
     '</div>';
   }
 
@@ -6138,9 +6139,9 @@ ${PWA_HEAD_TAGS}
       '<div class="field"><label>حجم مجاز (گیگابایت) — ۰ = نامحدود</label><input type="number" id="uf_dataLimitGb" min="0" step="1" list="dlDataLimit" value="' + Number((user && user.dataLimitGb) || 0) + '"></div>' +
       '<div class="field"><label>مدت اعتبار (روز) — ۰ = بدون انقضا</label><input type="number" id="uf_expireDays" min="0" step="1" list="dlExpireDays" value="' + Number((user && user.expireDays) || 0) + '"></div>' +
       '<div class="field"><label>سقف دستگاه متصل</label><input type="number" id="uf_ipLimit" min="1" max="200" step="1" value="' + Number((user && user.ipLimit) || 50) + '"></div>' +
-      '<div class="field"><label>تعداد نود در ساب‌لینک (۰ = خودکار — حداکثر ' + MAX_SUB_NODE_COUNT + ')</label><input type="number" id="uf_subNodeCount" min="0" max="' + MAX_SUB_NODE_COUNT + '" step="1" value="' + Math.min(MAX_SUB_NODE_COUNT, Math.max(0, Number((user && user.subNodeCount) || 0))) + '"></div>' +
+      '<div class="field"><label>تعداد نود در ساب‌لینک (۰ = خودکار — هر عدد دیگر دقیقاً همان تعداد)</label><input type="number" id="uf_subNodeCount" min="0" max="' + MAX_SUB_NODE_COUNT + '" step="1" value="' + Math.min(MAX_SUB_NODE_COUNT, Math.max(0, Number((user && user.subNodeCount) || 0))) + '"></div>' +
       '</div>' +
-      '<div class="field" style="margin-top:10px;"><span class="field-hint">مقدار ۰ یعنی خودکار؛ تعداد نهایی از ترکیب پروتکل‌های فعال، آدرس‌های موجود و حالت‌های پورت (TLS/HTTP) محاسبه می‌شود و از ' + MAX_SUB_NODE_COUNT + ' نود بیشتر نمی‌شود. برای قفل‌کردن نودها روی یک آی‌پی، از تب «آدرس‌ها و منطقه» حالت «آی‌پی ثابت» را انتخاب کن.</span></div>';
+      '<div class="field" style="margin-top:10px;"><span class="field-hint">مقدار ۰ یعنی خودکار: تعداد فقط از ترکیب تنظیمات (پروتکل، پورت، آدرس، کشور، WARP) می‌آید؛ هر عدد دیگری همان تعداد نود را دقیقاً می‌سازد و اگر منابع کمتر بود، موتور از استخر آی‌پی پر می‌کند. بدون کف و بدون سقف، فقط محافظ CPU در ' + MAX_SUB_NODE_COUNT + ' نود. برای قفل‌کردن نودها روی یک آی‌پی، از تب «آدرس‌ها و منطقه» حالت «آی‌پی ثابت» را انتخاب کن.</span></div>';
 
     var tabButton = function(id, label, iconName) {
       var on = activeTab === id;
@@ -7564,13 +7565,44 @@ ${PWA_HEAD_TAGS}
     var pool = (INITIAL_DATA.ipPool || []).filter(function(item) { return !cc || item.cc === cc; });
     if (!pool.length) return;
     var names = INITIAL_DATA.ipPoolCountryNames || {};
-    var picked = pool.slice();
-    for (var i = picked.length - 1; i > 0; i--) {
-      var j = Math.floor(Math.random() * (i + 1));
-      var tmp = picked[i]; picked[i] = picked[j]; picked[j] = tmp;
+    var lines = [];
+    if (!cc) {
+      // حالت «همه کشورها»: دقیقاً ۵ آی‌پی از هر کشور + آی‌پی نسخهٔ ۶ + دامنه
+      var byCc = {};
+      pool.forEach(function(item) {
+        if (!item || !item.cc) return;
+        if (!byCc[item.cc]) byCc[item.cc] = [];
+        byCc[item.cc].push(item.ip);
+      });
+      Object.keys(byCc).forEach(function(code) {
+        var bucket = byCc[code];
+        for (var i = bucket.length - 1; i > 0; i--) {
+          var j = Math.floor(Math.random() * (i + 1));
+          var t = bucket[i]; bucket[i] = bucket[j]; bucket[j] = t;
+        }
+        bucket.slice(0, count).forEach(function(ip) { lines.push(ip + ':443#' + (names[code] || code)); });
+      });
+      var v6 = (INITIAL_DATA.ipv6Pool || []).slice();
+      for (var k = v6.length - 1; k > 0; k--) {
+        var m = Math.floor(Math.random() * (k + 1));
+        var v = v6[k]; v6[k] = v6[m]; v6[m] = v;
+      }
+      v6.slice(0, 2).forEach(function(ip) { lines.push('[' + ip + ']:443#IPv6'); });
+      var doms = (INITIAL_DATA.directDomains || []).map(function(d) { return d && d.domain ? d.domain : d; }).filter(Boolean).slice();
+      for (var n = doms.length - 1; n > 0; n--) {
+        var p = Math.floor(Math.random() * (n + 1));
+        var w = doms[n]; doms[n] = doms[p]; doms[p] = w;
+      }
+      doms.slice(0, 2).forEach(function(host) { lines.push(host + ':443#' + host); });
+    } else {
+      var picked = pool.slice();
+      for (var i2 = picked.length - 1; i2 > 0; i2--) {
+        var j2 = Math.floor(Math.random() * (i2 + 1));
+        var tmp = picked[i2]; picked[i2] = picked[j2]; picked[j2] = tmp;
+      }
+      picked = picked.slice(0, Math.min(count, picked.length));
+      lines = picked.map(function(item) { return item.ip + ':443#' + (names[item.cc] || item.cc); });
     }
-    picked = picked.slice(0, Math.min(count, picked.length));
-    var lines = picked.map(function(item) { return item.ip + ':443#' + (names[item.cc] || item.cc); });
     var current = String(field.value || '').split(SEP_RE).map(function(s) { return s.trim(); }).filter(Boolean);
     var seen = {};
     current.forEach(function(line) { seen[line] = 1; });
