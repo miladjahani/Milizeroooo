@@ -5693,7 +5693,7 @@ ${PWA_HEAD_TAGS}
         { key: 'proxyMode', section: 'مسیر خروج', label: 'منطقهٔ تحریم‌شکن', type: 'select', def: 'sync_placement', options: [['sync_placement', '⚡ خودکار (هماهنگ با منطقهٔ Placement بالا)'], ['multi_cmliu', '🌍 مولتی‌لوکیشن واقعی (هر کشور یک خروجی)'], ['manual_proxyip', '📍 تک‌کشور / دستی']], showWhenSwitch: 'sb', hint: 'در حالت خودکار، Colo همان درخواست به‌صورت داینامیک به ProxyIP تبدیل می‌شود؛ در حالت مولتی، هر نود ProxyIP کشور خودش را در مسیر دارد.' },
         { key: 'proxyRegion', section: 'مسیر خروج', label: 'کشور تحریم‌شکن (تک‌کشور)', type: 'select', def: 'DE', options: 'proxyRegions', showWhenSwitch: 'sb', showWhen: { key: 'proxyMode', equals: 'manual_proxyip' }, hint: 'با انتخاب کشور، کادر آدرس واسط به‌صورت خودکار پر می‌شود؛ می‌توانید بعداً آن را دستی تغییر دهید.' },
         { key: 'proxyMultiRegions', section: 'مسیر خروج', label: 'کشورهای تحریم‌شکن (چندانتخابی)', type: 'regionMulti', wide: true, def: 'DE,NL,UK,FR,FI,SE,CH,SG,JP,KR,HK,IAD,Oracle,BPB', showWhenSwitch: 'sb', showWhen: { key: 'proxyMode', equals: 'multi_cmliu' }, hint: 'برای هر کشور یک نود مجزا با ProxyIP همان کشور در مسیر ساخته می‌شود؛ Address نود فقط برای پینگ است.' },
-        { key: 'p', section: 'مسیر خروج', label: 'آدرس واسط (ProxyIP)', type: 'text', def: '', list: 'dlProxyIp', ph: 'ProxyIP.DE.your-domain.net:443', showWhenSwitch: 'sb', hint: 'در حالت دستی می‌توانید یک یا چند دامنه/آی‌پی را با کاما وارد کنید؛ در حالت خودکار خالی بگذارید.' },
+        { key: 'p', section: 'مسیر خروج', label: 'آدرس واسط (ProxyIP)', type: 'text', def: '', list: 'dlProxyIp', ph: 'خالی = خودکار از کشور انتخابی — یا ProxyIP.XX.your-domain.net:443', showWhenSwitch: 'sb', hint: 'خالی بگذارید تا آدرس واسط همان کشور از سمت سرور انتخاب شود؛ فقط برای پروکسی دستی می‌توانید یک یا چند دامنه/آی‌پی را با کاما وارد کنید.' },
         { key: 's', section: 'مسیر خروج', label: 'پروکسی خروجی', type: 'text', def: '', list: 'dlProxy', ph: 'socks5://host:1080' }
       ]
     },
@@ -7084,16 +7084,18 @@ ${PWA_HEAD_TAGS}
     });
   }
 
-  // انتخاب کشور در حالت دستی، کادر ProxyIP را با دامنهٔ همان کشور پر می‌کند.
+  // انتخاب کشور در حالت دستی، کادر آدرس واسط را پاک می‌کند تا سرور آدرس
+  // همان کشور را بگذارد. مرورگر آدرس داخلی سرویس‌ها را ندارد؛ قبلاً همین‌جا
+  // «undefined:443» در فیلد و در مسیر نودها می‌نشست و کشور انتخابی (مثل TR)
+  // نودی که واقعاً کار کند نمی‌ساخت.
   function syncProxyManualField(force) {
     var mode = document.querySelector('#createModal [data-uf="proxyMode"]');
-    var region = document.querySelector('#createModal [data-uf="proxyRegion"]');
     var p = $('uf_p');
-    if (!mode || !region || !p) return;
+    if (!mode || !p) return;
     if (mode.value !== 'manual_proxyip') return;
-    var item = (INITIAL_DATA.proxyRegions || []).filter(function(r) { return r.code === region.value; })[0];
-    if (!item) return;
-    if (force || !String(p.value || '').trim()) p.value = item.host + ':443';
+    var current = String(p.value || '').trim();
+    var stale = !current || /^(undefined|null|nan|false|true)(:\d+)?$/i.test(current);
+    if (force || stale) p.value = '';
   }
 
   function rotatePath() {

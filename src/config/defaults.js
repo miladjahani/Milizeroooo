@@ -44,7 +44,7 @@ import {
 
 export const BRAND_NAME = 'miliconfig';
 export const BRAND_UPPER = 'MILICONFIG';
-export const VERSION = 'v3.20.1';
+export const VERSION = 'v3.20.2';
 export const DEFAULT_ADMIN_UUID = '351c9981-04b6-4103-aa4b-864aa9c91469';
 
 // سقف سخت تعداد نودهای هر ساب‌لینک؛ حالت خودکار هم بیشتر از این نود نمی‌سازد.
@@ -686,30 +686,103 @@ export function normalizeProxyMultiRegions(value = '') {
 
 export function proxyIpHostForCode(code = '') {
   const item = getProxyIpRegion(code);
-  if (!item) return '';
+  if (!item || !item.host) return '';
   // ردیف‌های اسکن‌شده پورت خودشان را دارند (443/2053/2083/8443/…) و پورت
   // نباید به 443 تحمیل شود، وگرنه پراکسی واقعی پاسخ نمی‌دهد.
   const port = Number(item.port) || 443;
   return `${item.host}:${port}`;
 }
 
+// ----------------------------------------------------------------------------
+// پوشاندن مقصد ProxyIP در مسیر نود
+// ----------------------------------------------------------------------------
+// آدرس و پورت واقعی «آدرس واسط» نباید در Query String کلاینت دیده شود؛ مسیر
+// فقط یک توکن کوتاه «px.<base64url>» می‌گیرد و ورکر همان را برمی‌گرداند.
+// لینک‌های قدیمی که هنوز host:port خام دارند هم مثل قبل کار می‌کنند.
+const PROXY_TARGET_TOKEN_PREFIX = 'px.';
+const PROXY_TARGET_TOKEN_KEY = 'mili-egress-v3';
+
+function xorProxyText(text = '') {
+  let out = '';
+  for (let i = 0; i < text.length; i++) {
+    out += String.fromCharCode((text.charCodeAt(i) ^ PROXY_TARGET_TOKEN_KEY.charCodeAt(i % PROXY_TARGET_TOKEN_KEY.length)) & 0xff);
+  }
+  return out;
+}
+
+export function encodeProxyTargetToken(value = '') {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  try {
+    const b64 = btoa(xorProxyText(raw))
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '');
+    return b64 ? PROXY_TARGET_TOKEN_PREFIX + b64 : '';
+  } catch (_e) {
+    return '';
+  }
+}
+
+export function decodeProxyTargetToken(value = '') {
+  const text = String(value || '').trim();
+  const match = text.match(/^px\.([A-Za-z0-9_-]+)$/);
+  if (!match) return '';
+  try {
+    const b64 = match[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+    return xorProxyText(atob(padded));
+  } catch (_e) {
+    return '';
+  }
+}
+
+// مقادیر خرابی که از نسخه‌های قبلی پنل (یا فیلد خالیِ ذخیره‌شده) می‌آیند.
+// «undefined:443» هرگز نباید به مسیر نود برسد؛ در این حالت مسیر کشور/خودکار
+// جایگزین می‌شود و نود با پروکسی درست ساخته می‌شود.
+const PROXY_TARGET_JUNK = /^(undefined|null|nan|infinity|true|false|none|off|auto|0|\[object object\])$/i;
+
+export function sanitizeProxyTarget(value = '') {
+  const raw = String(value ?? '').trim();
+  if (!raw) return '';
+  const decoded = decodeProxyTargetToken(raw);
+  const text = (decoded || raw).trim();
+  if (!text) return '';
+  let host = '';
+  let port = '';
+  const v6 = text.match(/^\[([0-9a-fA-F:]{2,45})\](?::(\d{1,5}))?$/);
+  if (v6) {
+    host = v6[1];
+    port = v6[2] || '443';
+  } else {
+    const plain = text.match(/^([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)(?::(\d{1,5}))?$/);
+    if (!plain) return '';
+    host = plain[1];
+    port = plain[2] || '443';
+  }
+  if (PROXY_TARGET_JUNK.test(host)) return '';
+  const portNum = Number(port);
+  if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) return '';
+  return host.includes(':') ? `[${host}]:${portNum}` : `${host}:${portNum}`;
+}
+
 // پاسخ به proxyip=auto: Colo همان درخواست را می‌گیرد؛ اگر در محیط تست
 // request.cf نبود، FRA به‌عنوان پیش‌فرض امن استفاده می‌شود.
 export function resolveProxyIpValue(value = '', colo = '') {
+  const autoHost = () => proxyIpHostForCode(proxyIpCodeForPlacement(String(colo || '').trim().toUpperCase()));
   const raw = String(value || '').trim();
   const first = raw.split(',')[0].trim();
-  if (!first || /^auto$/i.test(first)) {
-    const cleanColo = String(colo || '').trim().toUpperCase();
-    return proxyIpHostForCode(proxyIpCodeForPlacement(cleanColo));
-  }
+  // توکن مسیر (px.…) و مقدار خام هر دو پذیرفته می‌شوند.
+  const candidate = (decodeProxyTargetToken(first) || first).trim();
+  if (!candidate || /^auto$/i.test(candidate)) return autoHost();
   // لینک‌های قدیمی که با Colo ساخته شده‌اند (ProxyIP.FRA/AMS/...) را هم
   // به دامنهٔ واقعی ProxyIP همان کشور نگاشت می‌کنیم.
-  const legacyColo = first.match(/^ProxyIP\.([A-Za-z]{3})\.CMLiussss\.net(?::(\d+))?$/i);
+  const legacyColo = candidate.match(/^ProxyIP\.([A-Za-z]{3})\.CMLiussss\.net(?::(\d+))?$/i);
   if (legacyColo && !getProxyIpRegion(legacyColo[1]) && getPlacementRegion(legacyColo[1])) {
     const port = legacyColo[2] || '443';
     return `ProxyIP.${proxyIpCodeForPlacement(legacyColo[1])}.CMLiussss.net:${port}`;
   }
-  return first;
+  return sanitizeProxyTarget(candidate) || autoHost();
 }
 
 export const REGION_MAP = {

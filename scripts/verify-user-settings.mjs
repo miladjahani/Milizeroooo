@@ -41,7 +41,7 @@ globalThis.fetch = async (url) => {
 
 const { generateUserNodesList, parseOpenVpnList, buildOvpnVariant, resolveOvpnTuningPresets } = await import('../src/subscription/generator.js');
 const { generateClashConfig, generateSingboxConfig } = await import('../src/subscription/converters.js');
-const { CONFIG_DEFAULTS, MAX_SUB_NODE_COUNT, normalizePlacementValue, resolveProxyIpValue } = await import('../src/config/defaults.js');
+const { CONFIG_DEFAULTS, MAX_SUB_NODE_COUNT, normalizePlacementValue, resolveProxyIpValue, sanitizeProxyTarget, encodeProxyTargetToken, decodeProxyTargetToken } = await import('../src/config/defaults.js');
 const { USER_PRESETS, buildRandomUserAddressMix } = await import('../src/config/presets.js');
 const { IP_POOL, IPV6_POOL, IP_POOL_COUNTRIES, IP_POOL_COUNTRY_NAMES, pickPoolIpsPerCountry } = await import('../src/config/ipPool.js');
 
@@ -142,11 +142,44 @@ check(
     [...new Set(ech.map(l => parseLink(l).port))].join(',')
   );
 
+  // آدرس و پورت واقعی ProxyIP نباید خام در مسیر دیده شود؛ فقط توکن px. می‌رود.
+  const proxyParam = link => {
+    const match = (parseLink(link).searchParams.get('path') || '').match(/proxyip=([^&]+)/);
+    return match ? match[1] : '';
+  };
+  const proxyTargetFromPath = path => {
+    const match = String(path || '').match(/proxyip=([^&]+)/);
+    return match ? decodeProxyTargetToken(match[1]) : '';
+  };
   const proxyIp = await build({ p: 'ProxyIP.DE.example.com:443' });
-  check('آدرس واسط ProxyIP', tlsOnly(proxyIp).every(l => (parseLink(l).searchParams.get('path') || '').includes('proxyip=ProxyIP.DE.example.com:443')));
+  check(
+    'آدرس واسط ProxyIP در مسیر پوشانده می‌شود',
+    tlsOnly(proxyIp).length > 0 && tlsOnly(proxyIp).every(l => {
+      const raw = proxyParam(l);
+      return raw.startsWith('px.') && decodeProxyTargetToken(raw) === 'ProxyIP.DE.example.com:443';
+    }),
+    proxyParam(tlsOnly(proxyIp)[0])
+  );
 
   const sanctions = await build({ sb: 'yes', proxyMode: 'sync_placement', placement: 'auto', p: '' });
-  check('تحریم‌شکن خودکار — proxyip=auto', tlsOnly(sanctions).every(l => (parseLink(l).searchParams.get('path') || '').includes('proxyip=auto')));
+  check('تحریم‌شکن خودکار — proxyip=auto', tlsOnly(sanctions).every(l => proxyParam(l) === 'auto'));
+
+  // انتخاب کشور در پنل نباید مسیر را با «undefined:443» بسازد و خروجی هر نود
+  // باید یک پراکسی واقعی همان کشور باشد.
+  const { scannedProxiesFor } = await import('../src/config/proxyPool.js');
+  const trProxies = new Set(scannedProxiesFor('TR').map(item => item.value));
+  const trNodes = await build({ sb: 'yes', proxyMode: 'manual_proxyip', proxyRegion: 'TR', p: '' }, { country: 'TR' });
+  const trPaths = tlsOnly(trNodes).map(l => parseLink(l).searchParams.get('path') || '');
+  check(
+    'کشور TR (ترکیه) نود واقعی می‌سازد',
+    trPaths.length > 0 && trPaths.every(p => p.includes('cc=TR') && !p.includes('undefined')),
+    trPaths[0] || 'empty'
+  );
+  check(
+    'نودهای TR به پراکسی واقعی ترکیه وصل می‌شوند',
+    trPaths.length > 0 && trPaths.every(p => trProxies.has(proxyTargetFromPath(p))),
+    trPaths.length ? proxyTargetFromPath(trPaths[0]) : 'empty'
+  );
 
   const autoColo = await build({ sb: 'yes', proxyMode: 'sync_placement', placement: 'auto', p: '' }, { colo: 'AMS' });
   const autoColoTls = tlsOnly(autoColo);
@@ -171,7 +204,7 @@ check(
   check(
     'Placement دستی — ProxyIP کشوری DE در مسیر و نام آلمان',
     placementTls.length > 0 &&
-      placementTls.every(l => (parseLink(l).searchParams.get('path') || '').includes('proxyip=ProxyIP.DE.CMLiussss.net:443')) &&
+      placementTls.every(l => proxyTargetFromPath(parseLink(l).searchParams.get('path')) === 'ProxyIP.DE.CMLiussss.net:443') &&
       placementTls.every(l => decodeURIComponent(String(l).split('#')[1] || '').includes('آلمان')),
     decodeURIComponent(String(placementTls[0] || '').split('#')[1] || '')
   );
@@ -180,7 +213,7 @@ check(
     sb: 'yes', placement: 'auto', proxyMode: 'multi_cmliu',
     proxyMultiRegions: 'DE,NL,IAD,BPB', p: ''
   });
-  const multiPaths = multi.map(l => parseLink(l).searchParams.get('path') || '').join('\n');
+  const multiPaths = multi.map(l => proxyTargetFromPath(parseLink(l).searchParams.get('path')));
   check(
     'مولتی‌لوکیشن CMLiu — DE/NL/IAD/BPB در مسیرها',
     ['ProxyIP.DE.CMLiussss.net:443', 'ProxyIP.NL.CMLiussss.net:443', 'ProxyIP.US.CMLiussss.net:443', 'bpb.yousef.isegaro.com:443'].every(host => multiPaths.includes(host))
@@ -191,10 +224,10 @@ check(
     proxyMultiRegions: 'DE,NL,GB,US,JP', p: ''
   });
   const realMultiPathList = realMulti.map(l => parseLink(l).searchParams.get('path') || '');
-  const realMultiPaths = realMultiPathList.join('\n');
+  const realMultiTargets = realMultiPathList.map(proxyTargetFromPath);
   check(
     'مولتی‌لوکیشن واقعی — هر کشور در ProxyIP مسیر، بدون pl',
-    ['ProxyIP.DE.CMLiussss.net:443', 'ProxyIP.NL.CMLiussss.net:443', 'ProxyIP.GB.CMLiussss.net:443', 'ProxyIP.US.CMLiussss.net:443', 'ProxyIP.JP.CMLiussss.net:443'].every(host => realMultiPaths.includes(host)) &&
+    ['ProxyIP.DE.CMLiussss.net:443', 'ProxyIP.NL.CMLiussss.net:443', 'ProxyIP.GB.CMLiussss.net:443', 'ProxyIP.US.CMLiussss.net:443', 'ProxyIP.JP.CMLiussss.net:443'].every(host => realMultiTargets.includes(host)) &&
       realMulti.every(l => !String(parseLink(l).searchParams.get('path') || '').includes('pl=')),
     realMultiPathList.slice(0, 3).join(' | ')
   );
@@ -214,10 +247,10 @@ check(
     yx: '104.16.0.20:2053#a,104.16.0.21:2053#b',
     p: 'ProxyIP.DE.CMLiussss.net:443,ProxyIP.NL.CMLiussss.net:443'
   });
-  const manualPaths = manualProxy.map(l => parseLink(l).searchParams.get('path') || '').join('\n');
+  const manualTargets = manualProxy.map(l => proxyTargetFromPath(parseLink(l).searchParams.get('path')));
   check(
     'ProxyIP دستی چندتایی — هر دو مقصد در ساب',
-    manualPaths.includes('ProxyIP.DE.CMLiussss.net:443') && manualPaths.includes('ProxyIP.NL.CMLiussss.net:443')
+    manualTargets.includes('ProxyIP.DE.CMLiussss.net:443') && manualTargets.includes('ProxyIP.NL.CMLiussss.net:443')
   );
 
   const xhttpProxy = await build({ ex: 'yes', et: 'no', es: 'no', sb: 'yes', placement: 'manual_placement:AMS', proxyMode: 'sync_placement' });
@@ -225,7 +258,7 @@ check(
   check(
     'xHTTP — proxyip و ed در مسیر',
     Boolean(xhttpLink) &&
-      (parseLink(xhttpLink).searchParams.get('path') || '').includes('proxyip=ProxyIP.NL.CMLiussss.net:443') &&
+      proxyTargetFromPath(parseLink(xhttpLink).searchParams.get('path')) === 'ProxyIP.NL.CMLiussss.net:443' &&
       (parseLink(xhttpLink).searchParams.get('path') || '').includes('ed=2048')
   );
 }
@@ -423,6 +456,30 @@ check(
 
   const trHost = proxyIpHostForCode('TR');
   check('ترکیه به دامنهٔ مرده وصل نیست', !!trHost && !/CMLiussss/i.test(trHost) && /:\d+$/.test(trHost), trHost);
+  check(
+    'مقدار خراب ProxyIP نادیده گرفته می‌شود',
+    sanitizeProxyTarget('undefined:443') === '' && sanitizeProxyTarget('null') === '' &&
+      sanitizeProxyTarget('[object Object]') === '' && sanitizeProxyTarget('') === '' &&
+      resolveProxyIpValue('undefined:443', 'FRA') === proxyIpHostForCode('DE'),
+    resolveProxyIpValue('undefined:443', 'FRA')
+  );
+  check(
+    'توکن مسیر ProxyIP رفت‌وبرگشت می‌شود و آدرس را لو نمی‌دهد',
+    decodeProxyTargetToken(encodeProxyTargetToken('130.94.1.177:443')) === '130.94.1.177:443' &&
+      !encodeProxyTargetToken('130.94.1.177:443').includes('130.94') &&
+      encodeProxyTargetToken('130.94.1.177:443').startsWith('px.')
+  );
+  check(
+    'ورکر توکن مسیر را به همان مقصد برمی‌گرداند',
+    resolveProxyIpValue(encodeProxyTargetToken('89.45.45.144:443'), 'FRA') === '89.45.45.144:443'
+  );
+  const trEgress = await resolveCountryEgressProxies('TR', {});
+  check(
+    'خروجی کشور TR فقط از پراکسی واقعی همان کشور',
+    trEgress.proxies.length > 0 && trEgress.proxies.every(value => scanned.scannedProxiesFor('TR').some(item => item.value === value)) &&
+      !trEgress.proxies.some(value => /CMLiussss/i.test(value)),
+    trEgress.proxies.join(' , ')
+  );
   check('کشور تازهٔ AU دامنهٔ زندهٔ رسمی دارد', /^ProxyIP\.AU\.CMLiussss\.net:\d+$/.test(proxyIpHostForCode('AU')));
 
   const esEgress = await resolveCountryEgressProxies('ES', {});

@@ -44,7 +44,9 @@ import {
   normalizeProxyRegion,
   parseNodePorts,
   proxyIpCodeForPlacement,
-  proxyIpHostForCode
+  proxyIpHostForCode,
+  encodeProxyTargetToken,
+  sanitizeProxyTarget
 } from '../config/defaults.js';
 import {
   addressFamilyLabel,
@@ -160,11 +162,44 @@ export function buildEchParamValue(cfg = {}) {
 }
 
 // فهرست مقصدهای ProxyIP را از مقدار متنی (تک یا چندتایی) جدا می‌کند.
+// هر مقدار قبل از استفاده اعتبارسنجی می‌شود تا «undefined:443» یا میزبان
+// نامعتبر هیچ‌وقت به مسیر/اتصال نرسد.
 function splitProxyIpList(value = '') {
-  return String(value || '')
-    .split(/[,\n;،]+/)
-    .map(part => part.trim())
-    .filter(Boolean);
+  const out = [];
+  const seen = new Set();
+  for (const part of String(value || '').split(/[,\n;،]+/)) {
+    const raw = part.trim();
+    if (!raw) continue;
+    const clean = /^auto$/i.test(raw) ? 'auto' : sanitizeProxyTarget(raw);
+    if (!clean || seen.has(clean)) continue;
+    seen.add(clean);
+    out.push(clean);
+  }
+  return out;
+}
+
+// یک مقصد تمیز و یکتا برای مسیر نود. فهرست کاما‌دار یا مقدار خراب نباید
+// رشتهٔ نامعتبر در Query String بگذارد.
+function pinProxyTarget(value = '') {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  if (/^auto$/i.test(raw)) return 'auto';
+  for (const part of raw.split(/[,\n;،]+/)) {
+    const clean = sanitizeProxyTarget(part.trim());
+    if (clean) return clean;
+  }
+  return '';
+}
+
+// مقصد ProxyIP در مسیر پوشانده می‌شود: آدرس و پورت واقعی فقط داخل توکن
+// «px.<…>» می‌ماند و ورکر همان را برمی‌گرداند. «auto» بدون توکن می‌ماند چون
+// هیچ آدرسی را لو نمی‌دهد و کوتاه‌تر است.
+function proxyTargetPathParam(value = '') {
+  const target = pinProxyTarget(value);
+  if (!target) return '';
+  if (target === 'auto') return 'proxyip=auto';
+  const token = encodeProxyTargetToken(target);
+  return token ? `proxyip=${encodeProxyForPath(token)}` : `proxyip=${encodeProxyForPath(target)}`;
 }
 
 function proxyMetaFromHost(value = '') {
@@ -285,13 +320,15 @@ export function buildNodePath(proto, cfg = {}, wkOverride = '', item = null) {
   if (rawQuery) parts.push(rawQuery);
   if (wkOverride) parts.push(`wk=${encodeURIComponent(wkOverride)}`);
   parts.push(`nt=${encodeURIComponent(proto)}`);
-  const cc = String(item?.country || '').trim().toUpperCase();
+  // کشور مسیر: کشور صریح نود، وگرنه کشور خروجی ProxyIP (همان چیزی که نام
+  // نود هم از آن ساخته می‌شود)؛ وگرنه نود کشوری بدون cc در مسیر می‌ماند.
+  const cc = String(item?.country || item?.proxyCc || '').trim().toUpperCase();
   if (/^[A-Z]{2}$/.test(cc)) parts.push(`cc=${cc}`);
   if (item?.proxy) parts.push(`s=${encodeProxyForPath(item.proxy)}`);
   // ProxyIP: مسیر تازه از نام proxyip استفاده می‌کند؛ ورکر برای سازگاری
   // با لینک‌های قدیمی، p و proxy_ip را هم می‌خواند.
-  const proxyTarget = String(item?.proxyIp || (item?.proxy ? '' : cfg.p) || '').trim();
-  if (proxyTarget) parts.push(`proxyip=${encodeProxyForPath(proxyTarget)}`);
+  const proxyParam = proxyTargetPathParam(item?.proxyIp || (item?.proxy ? '' : cfg.p) || '');
+  if (proxyParam) parts.push(proxyParam);
   // عمداً `pl` را داخل مسیر نمی‌گذاریم: Colo قابل‌اجبار از سمت کلاینت نیست و
   // فقط باعث پیچیدگی/خطای مسیر می‌شد. منطقهٔ واقعی از ProxyIP داخل مسیر می‌آید
   // (همان قاعدهٔ cfnew) و Address نود فقط برای پینگ است.
@@ -1162,11 +1199,11 @@ function buildXhttpLinks(list, userUuid, workerHost, cfg) {
     const nodeName = buildNodeDisplayName({ proto: 'xhttp', host: rawHost, cc: item?.country, proxy: Boolean(item?.proxy), tls: true });
     // مسیر یکتای xHTTP + کشور + پروکسی خروجی
     let xhttpPath = `/${shortPath}?ed=2048&nt=xhttp`;
-    const xhttpCountry = String(item.country || '').trim().toUpperCase();
+    const xhttpCountry = String(item.country || item.proxyCc || '').trim().toUpperCase();
     if (/^[A-Z]{2}$/.test(xhttpCountry)) xhttpPath += `&cc=${xhttpCountry}`;
     if (item.proxy) xhttpPath += `&s=${encodeProxyForPath(item.proxy)}`;
-    const xhttpProxyTarget = String(item.proxyIp || (item.proxy ? '' : cfg.p) || '').trim();
-    if (xhttpProxyTarget) xhttpPath += `&proxyip=${encodeProxyForPath(xhttpProxyTarget)}`;
+    const xhttpProxyParam = proxyTargetPathParam(item.proxyIp || (item.proxy ? '' : cfg.p) || '');
+    if (xhttpProxyParam) xhttpPath += `&${xhttpProxyParam}`;
     // `pl` در مسیر قرار نمی‌گیرد؛ cfnew هم منطقه را با ProxyIP مسیر تعیین
     // می‌کند و Address نود صرفاً برای اتصال/پینگ است.
     const nodeHost = frontHostFor(item, workerHost);
@@ -2556,7 +2593,9 @@ export async function resolveCountryEgressProxies(code = '', cfg = {}) {
     if (matches.length) return { code: cc, proxies: matches, source: 'p' };
   }
   const staticRow = getProxyIpRegion(cc);
-  const staticHost = staticRow && String(staticRow.country).toUpperCase() === cc
+  // فقط ردیف رسمیِ «همان کشور» خروجی همان کشور را می‌دهد؛ ردیف‌های اسکن‌شده
+  // (TR/ES/IE/AE) آدرسشان از قبل یک پراکسی زندهٔ همان کشور است.
+  const staticHost = staticRow && String(staticRow.country).toUpperCase() === cc && !staticRow.scanned
     ? proxyIpHostForCode(staticRow.code)
     : '';
   // موتور cfnew از ردیف‌های رسمی خودش استفاده می‌کند؛ فایل‌های کشوری Nexus
@@ -2564,20 +2603,24 @@ export async function resolveCountryEgressProxies(code = '', cfg = {}) {
   const dynamic = String(cfg.sourceEngine || '').toLowerCase() === 'nexus'
     ? await fetchNexusCountryProxies(cc)
     : [];
-  // حتی اگر منبع کشوری در دسترس نباشد، یک دامنهٔ ProxyIP با همان کد کشور
-  // ساخته می‌شود تا خروجی همهٔ نودها در یک کشور بماند و برچسب کشور دروغین نشود.
-  const generic = `ProxyIP.${cc}.CMLiussss.net:443`;
   // پراکسی‌های زندهٔ همان کشور از فهرست اسکنر؛ برای کشورهایی که دامنهٔ رسمی
   // ندارند (ES/IE/TR/AE) این‌ها تنها مسیر واقعی به خروجی همان کشورند.
   const scanned = scannedProxiesFor(cc).slice(0, 3).map(item => item.value);
   const proxies = [];
   const seen = new Set();
-  for (const value of [...dynamic, staticHost, ...scanned, generic]) {
-    if (!value || seen.has(value)) continue;
-    seen.add(value);
-    proxies.push(value);
-    if (proxies.length >= 4) break;
-  }
+  const pushProxy = value => {
+    const clean = sanitizeProxyTarget(value);
+    if (!clean || seen.has(clean) || proxies.length >= 4) return;
+    seen.add(clean);
+    proxies.push(clean);
+  };
+  if (staticHost) pushProxy(staticHost);
+  for (const value of dynamic) pushProxy(value);
+  for (const value of scanned) pushProxy(value);
+  // دامنهٔ عمومی «ProxyIP.<CC>» آخرین چاره است: برای کشورهای بدون دامنهٔ
+  // رسمی (مثل TR) این دامنه مرده است و اگر کنار پراکسی واقعی بیاید بخشی از
+  // نودها بی‌صدا خراب می‌شوند؛ پس فقط وقتی هیچ گزینهٔ واقعی نیست ساخته می‌شود.
+  if (!proxies.length) pushProxy(`ProxyIP.${cc}.CMLiussss.net:443`);
   return {
     code: cc,
     proxies,
