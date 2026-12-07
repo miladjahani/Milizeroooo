@@ -564,38 +564,3 @@ export const WARP_ENDPOINT_IPS = [
   '2606:4700:d0::a29f:c001',
   '2606:4700:d1::a29f:c001'
 ];
-
-// ============================================================================
-// OpenVPN — منابع زندهٔ پروفایل عمومی
-// ۱) مخزن گیت‌هاب با پروفایل‌های ‎.ovpn‎ به‌صورت فایل مستقل (از داخل ورکر قابل خواندن است)
-// ۲) لیست CSV ونگیت (در برخی شبکه‌های خروجی کلادفلر مسدود است؛ فقط به‌عنوان پشتیبان)
-// ============================================================================
-
-const AUTO_OVPN = file => `https://raw.githubusercontent.com/9xN/auto-ovpn/main/configs/${file}`;
-
-// فقط فایل‌هایی که واقعاً در مخزن موجودند (بقیه 404 می‌شدند و کل لیست را خالی می‌کردند)
-export const OPENVPN_RAW_PROFILE_SOURCES = [
-  AUTO_OVPN('server_0_JP.ovpn'),
-  AUTO_OVPN('server_92_US.ovpn'),
-  AUTO_OVPN('server_81_AT.ovpn'),
-  AUTO_OVPN('server_66_AR.ovpn'),
-  AUTO_OVPN('server_70_LA.ovpn'),
-  AUTO_OVPN('server_42_VN.ovpn'),
-  AUTO_OVPN('server_36_TH.ovpn'),
-  AUTO_OVPN('server_50_TH.ovpn'),
-  AUTO_OVPN('server_69_TH.ovpn'),
-  AUTO_OVPN('server_20_RU.ovpn'),
-  AUTO_OVPN('server_83_RU.ovpn'),
-  AUTO_OVPN('server_14_KR.ovpn')
-];
-
-export const OPENVPN_CSV_SOURCES = [
-  'https://www.vpngate.net/api/iphone/'
-];
-
-// نام قدیمی برای سازگاری
-export const OPENVPN_PROFILE_SOURCES = OPENVPN_RAW_PROFILE_SOURCES;
-
-// کاربر/رمز عمومی سرورهای VPNGate
-export const OPENVPN_PUBLIC_USER = 'vpn';
-export const OPENVPN_PUBLIC_PASS = 'vpn';

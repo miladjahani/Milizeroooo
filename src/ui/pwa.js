@@ -6,11 +6,10 @@
 // ============================================================================
 
 import { BRAND_NAME, VERSION } from '../config/defaults.js';
-import { PWA_ICON_192_BASE64, PWA_ICON_512_BASE64 } from './pwaIconsData.js';
+import { PWA_ICON_192_BASE64 } from './pwaIconsData.js';
 
 const THEME_BG = '#05080a';
 const ICON_192_PATH = '/icons/pwa-192-v3.png';
-const ICON_512_PATH = '/icons/pwa-512-v3.png';
 
 // آیکون ایستای اپ: سپر نئون با حرف M، هم‌خوان با لوگوی پنل و صفحهٔ وضعیت
 export const PWA_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="512" height="512">
@@ -40,12 +39,12 @@ const MANIFEST = {
   background_color: THEME_BG,
   theme_color: THEME_BG,
   version: String(VERSION).replace(/^v/i, ''),
-  // آیکون‌های PNG واقعی با URL تازه: iOS برای صفحهٔ اصلی SVG را نمی‌پذیرد و
-  // مرورگر/سیستم آیکون قبلی را با همان URL قدیمی کش می‌کند.
+  // آیکون PNG واقعی برای iOS/صفحهٔ اصلی + SVG برای اندازه‌های بزرگ‌تر؛
+  // PNG 512 حذف شد تا حجم باندل کم شود و آیکون برداری جای آن را گرفت.
   icons: [
     { src: ICON_192_PATH, sizes: '192x192', type: 'image/png', purpose: 'any' },
-    { src: ICON_512_PATH, sizes: '512x512', type: 'image/png', purpose: 'any' },
-    { src: ICON_512_PATH, sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+    { src: ICON_192_PATH, sizes: '192x192', type: 'image/png', purpose: 'maskable' },
+    { src: '/pwa-icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' }
   ]
 };
 
@@ -119,8 +118,7 @@ function pwaIconBytes(value) {
 }
 
 const PWA_ICON_FILES = {
-  [ICON_192_PATH]: PWA_ICON_192_BASE64,
-  [ICON_512_PATH]: PWA_ICON_512_BASE64
+  [ICON_192_PATH]: PWA_ICON_192_BASE64
 };
 
 export function pwaIconResponse(pathname = '/pwa-icon.svg') {

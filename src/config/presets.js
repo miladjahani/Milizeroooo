@@ -263,8 +263,8 @@ export const USER_PRESETS = {
   'iran-heavy': {
     id: 'iran-heavy',
     title: 'ایران — مصرف سنگین (نامحدود)',
-    subtitle: 'استریم · بازی · دانلود · OpenVPN',
-    badges: ['VLESS · 443/80', 'بدون فرگمنت', 'OpenVPN + WARP'],
+    subtitle: 'استریم · بازی · دانلود',
+    badges: ['VLESS · 443/80', 'بدون فرگمنت', 'WARP'],
     recommended: false,
     nodeScope: 'all',
     subNodeCount: 0,
@@ -301,11 +301,7 @@ export const USER_PRESETS = {
       ipRotation: 'off',
       warp: 'yes',
       warpCount: '3',
-      warpMasque: 'no',
-      ovpn: 'yes',
-      ovpnCount: '4',
-      ovpnProto: 'auto',
-      ovpnTuning: 'all'
+      warpMasque: 'no'
     }
   },
   'international': {

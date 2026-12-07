@@ -26,11 +26,6 @@ import {
   IPV6_CANDIDATE_SOURCES,
   PROXY_IP_SOURCES,
   IP_RANGE_SOURCES,
-  OPENVPN_CSV_SOURCES,
-  OPENVPN_PROFILE_SOURCES,
-  OPENVPN_PUBLIC_PASS,
-  OPENVPN_PUBLIC_USER,
-  OPENVPN_RAW_PROFILE_SOURCES,
   RESIDENTIAL_SOURCES,
   WARP_CLIENT_VERSION,
   WARP_DEFAULT_ADDRESS,
@@ -44,7 +39,7 @@ import {
 
 export const BRAND_NAME = 'miliconfig';
 export const BRAND_UPPER = 'MILICONFIG';
-export const VERSION = 'v3.20.3';
+export const VERSION = 'v3.20.4';
 export const DEFAULT_ADMIN_UUID = '351c9981-04b6-4103-aa4b-864aa9c91469';
 
 // سقف سخت تعداد نودهای هر ساب‌لینک؛ حالت خودکار هم بیشتر از این نود نمی‌سازد.
@@ -164,13 +159,6 @@ export const CONFIG_DEFAULTS = {
   warpDns: 'auto', // auto | cloudflare | cloudflare-alt | both | google
   warpObf: 'all', // all | off | lite | balanced | aggressive | stealth
   warpFamily: 'auto', // auto | v4 | v6 | domain — خانوادهٔ اندپوینت چندلوکیشن
-  // — OpenVPN (پروفایل‌های عمومی زنده از VPNGate)
-  ovpn: 'no',
-  ovpnCount: 8,
-  ovpnCountries: '',
-  ovpnSource: '', // آدرس‌های سفارشی ‎.ovpn‎ (کاما) — خالی = منابع پیش‌فرض
-  ovpnProto: 'auto', // auto | udp | tcp — فیلتر پروتکل پروفایل‌های OpenVPN
-  ovpnTuning: 'all', // all | balanced | mtu-safe | mobile — پروفایل تنظیم MTU/DNS در خروجی .ovpn
   // — بروزرسانی نسخه: امکان استقرار نسخهٔ تازه از داخل پنل
   autoUpdate: 'no', // yes = کرون در صورت وجود توکن، نسخهٔ گیت‌هاب را خودکار مستقر می‌کند
   cfAccountId: '', // Account ID کلادفلر (غیرمحرمانه)
@@ -180,7 +168,7 @@ export const CONFIG_DEFAULTS = {
 export const BOOLEAN_CONFIG_KEYS = [
   'ev', 'et', 'ex', 'es', 'ech', 'ena', 'epd', 'epi', 'egi',
   'ipv4', 'ipv6', 'ispMobile', 'ispUnicom', 'ispTelecom', 'jk', 'frag',
-  'pd', 'warp', 'warpPro', 'warpMl', 'warpMasque', 'ovpn', 'autoUpdate',
+  'pd', 'warp', 'warpPro', 'warpMl', 'warpMasque', 'autoUpdate',
   'sb', 'doh', 'tcp', 'udp'
 ];
 
@@ -247,18 +235,12 @@ export const ENV_KEY_MAPPING = {
   warpMasqueCount: ['warpMasqueCount', 'WARPMASQUECOUNT', 'WARP_MASQUE_COUNT'],
   warpLicense: ['warpLicense', 'WARPLICENSE', 'WARP_LICENSE'],
   warpEndpoint: ['warpEndpoint', 'WARPENDPOINT', 'WARP_ENDPOINT'],
-  ovpn: ['ovpn', 'OVPN', 'OPENVPN'],
-  ovpnCount: ['ovpnCount', 'OVPNCOUNT', 'OPENVPN_NODE_COUNT'],
-  ovpnCountries: ['ovpnCountries', 'OVPNCOUNTRIES', 'OPENVPN_COUNTRIES'],
-  ovpnSource: ['ovpnSource', 'OVPNSOURCE', 'OPENVPN_SOURCE'],
   ipMode: ['ipMode', 'IPMODE', 'IP_MODE'],
   ipPinned: ['ipPinned', 'IPPINNED', 'IP_PINNED', 'FIXED_IP'],
   warpMtu: ['warpMtu', 'WARPMTU', 'WARP_MTU'],
   warpDns: ['warpDns', 'WARPDNS', 'WARP_DNS'],
   warpObf: ['warpObf', 'WARPOBF', 'WARP_OBF'],
   warpFamily: ['warpFamily', 'WARPFAMILY', 'WARP_FAMILY'],
-  ovpnProto: ['ovpnProto', 'OVPNPROTO', 'OPENVPN_PROTO'],
-  ovpnTuning: ['ovpnTuning', 'OVPNTUNING', 'OPENVPN_TUNING'],
   autoUpdate: ['autoUpdate', 'AUTOUPDATE', 'AUTO_UPDATE'],
   cfAccountId: ['cfAccountId', 'CFACCOUNTID', 'CF_ACCOUNT_ID'],
   cfScriptName: ['cfScriptName', 'CFSCRIPTNAME', 'CF_SCRIPT_NAME']
@@ -480,11 +462,6 @@ export {
   HIGH_YIELD_PROXY_SOURCES,
   PROXY_FEED_REGISTRY,
   getFeedKind,
-  OPENVPN_CSV_SOURCES,
-  OPENVPN_PROFILE_SOURCES,
-  OPENVPN_PUBLIC_PASS,
-  OPENVPN_PUBLIC_USER,
-  OPENVPN_RAW_PROFILE_SOURCES,
   WARP_CLIENT_VERSION,
   WARP_DEFAULT_ADDRESS,
   WARP_DEFAULT_HOST,
@@ -1030,11 +1007,8 @@ export function normalizeEffectiveConfig(rawConfig = {}) {
   snap.pdCount = clampInt(snap.pdCount, 0, 20, 2);
   snap.warpCount = clampInt(snap.warpCount, 1, 30, 8);
   snap.warpMasqueCount = clampInt(snap.warpMasqueCount, 1, 6, 3);
-  snap.ovpnCount = clampInt(snap.ovpnCount, 0, 24, 8);
   snap.warpLicense = String(snap.warpLicense || '').trim();
   snap.warpEndpoint = String(snap.warpEndpoint || '').trim();
-  snap.ovpnCountries = String(snap.ovpnCountries || '').trim().toUpperCase();
-  snap.ovpnSource = String(snap.ovpnSource || '').trim();
   snap.autoUpdate = normalizeSwitch(snap.autoUpdate, false);
   snap.cfAccountId = String(snap.cfAccountId || '').trim();
   snap.cfScriptName = String(snap.cfScriptName || '').trim();

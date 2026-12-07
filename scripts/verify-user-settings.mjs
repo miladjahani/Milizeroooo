@@ -39,7 +39,7 @@ globalThis.fetch = async (url) => {
   };
 };
 
-const { generateUserNodesList, parseOpenVpnList, buildOvpnVariant, resolveOvpnTuningPresets } = await import('../src/subscription/generator.js');
+const { generateUserNodesList } = await import('../src/subscription/generator.js');
 const { generateClashConfig, generateSingboxConfig } = await import('../src/subscription/converters.js');
 const { CONFIG_DEFAULTS, MAX_SUB_NODE_COUNT, PROXYIP_REGIONS, normalizePlacementValue, resolveProxyIpValue, sanitizeProxyTarget, encodeProxyTargetToken, decodeProxyTargetToken, countryProxyCandidates } = await import('../src/config/defaults.js');
 const { USER_PRESETS, buildRandomUserAddressMix } = await import('../src/config/presets.js');
@@ -63,7 +63,7 @@ const base = {
   ev: 'yes', et: 'no', ex: 'no', es: 'no',
   ena: 'yes', epi: 'no', epd: 'no', egi: 'no', yxby: 'yes', pd: 'no',
   sb: 'no', yx: '', yxURL: '', p: '', s: '',
-  warp: 'no', warpPro: 'no', warpMl: 'no', warpMasque: 'no', ovpn: 'no',
+  warp: 'no', warpPro: 'no', warpMl: 'no', warpMasque: 'no',
   ipMode: 'country', ipRotation: 'off'
 };
 
@@ -327,7 +327,7 @@ check(
     ena: 'no', epi: 'yes', yxby: 'no', yx: manyAddresses,
     ev: 'yes', et: 'yes', ex: 'yes', es: 'yes',
     ports: '443,2053,2083', httpPorts: '80,8080,8880', subNodeCount: 500,
-    warp: 'no', warpPro: 'no', warpMl: 'no', warpMasque: 'no', ovpn: 'no'
+    warp: 'no', warpPro: 'no', warpMl: 'no', warpMasque: 'no'
   });
   check(
     'عدد نود درخواستی دقیقاً رعایت می‌شود (بدون سقف ۳۵۰ قدیمی)',
@@ -430,40 +430,6 @@ check(
   const on = generateClashConfig(links, { doh: 'yes', tcp: 'yes', udp: 'yes', customDNS: 'https://1.1.1.1/dns-query' });
   const off = generateClashConfig(links, { doh: 'no', tcp: 'no', udp: 'no', customDNS: 'https://1.1.1.1/dns-query' });
   check('کلاینت: DoH / TCP / UDP', on.includes('tcp-concurrent: true') && off.includes('tcp-concurrent: false') && off.includes('udp: false') && on.includes('udp: true'));
-}
-
-// ۶) OpenVPN — پارس، فیلتر کشور/پروتکل، پروفایل‌های تنظیم
-{
-  const profile = [
-    'client',
-    'proto udp',
-    'remote 1.2.3.4 1194',
-    '<ca>',
-    'CA',
-    '</ca>',
-    ''
-  ].join('\n');
-  const b64 = Buffer.from(profile, 'utf8').toString('base64');
-  const cols = ['server01', '1.2.3.4', '1194', 'udp', 'DE', '', 'DE', '', '', '', '', '', '', '', b64];
-  const csv = cols.join(',');
-
-  const all = parseOpenVpnList(csv, { ovpn: 'yes', ovpnCount: 4 });
-  const udp = parseOpenVpnList(csv, { ovpn: 'yes', ovpnCount: 4, ovpnProto: 'udp' });
-  const tcp = parseOpenVpnList(csv, { ovpn: 'yes', ovpnCount: 4, ovpnProto: 'tcp' });
-  const wrongCountry = parseOpenVpnList(csv, { ovpn: 'yes', ovpnCount: 4, ovpnCountries: 'NL' });
-  check('OpenVPN پارس پروفایل', all.length === 1 && all[0].proto === 'udp');
-  check('OpenVPN فیلتر UDP/TCP', udp.length === 1 && tcp.length === 0);
-  check('OpenVPN فیلتر کشور', wrongCountry.length === 0);
-
-  const variants = [
-    { id: 'balanced', mtu: 1400, dns: '1.1.1.1' },
-    { id: 'mobile', mtu: 1240, dns: '1.0.0.1' }
-  ].map(preset => buildOvpnVariant(profile, { server: '1.2.3.4', port: 1194 }, preset, 'seed'));
-  check('OpenVPN پروفایل تنظیم', variants[0].includes('tun-mtu ') && variants[0] !== variants[1]);
-  check('OpenVPN انتخاب پروفایل تنظیم', resolveOvpnTuningPresets('mobile').length === 1 && resolveOvpnTuningPresets('mobile')[0].id === 'mobile' && resolveOvpnTuningPresets('all').length === 3);
-
-  const allTuning = resolveOvpnTuningPresets('all').map(preset => buildOvpnVariant(profile, { server: '1.2.3.4', port: 1194 }, preset, 'seed'));
-  check('OpenVPN هر سه پروفایل خروجی', allTuning.length === 3 && new Set(allTuning).size === 3);
 }
 
 // ——— استخر آی‌پی و پراکسی‌های اسکن‌شده (miliscanner) ———
@@ -578,7 +544,7 @@ check(
     yx: Array.from({ length: 4 }, (_, i) => `104.16.${i + 1}.30:443#n${i}`).join(','),
     ev: 'yes', et: 'no', ex: 'no', es: 'no',
     ports: '443', httpPorts: '80', subNodeCount: 12,
-    warp: 'no', warpPro: 'no', warpMl: 'no', warpMasque: 'no', ovpn: 'no'
+    warp: 'no', warpPro: 'no', warpMl: 'no', warpMasque: 'no'
   });
   check(
     'موتور، تعداد درخواستی کمتر از منابع را دقیقاً می‌سازد (بدون کف)',

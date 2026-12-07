@@ -3,7 +3,7 @@ import { BRAND_NAME } from '../config/defaults.js';
 
 // ============================================================================
 // بستهٔ مستقل WARP MASQUE (HTTP/3 CONNECT-IP)
-// ساب/ZIP جدا از WARP وایرگارد؛ فقط کلاینت‌هایی که نوع masque را می‌شناسند
+// ساب جدا از WARP وایرگارد؛ فقط کلاینت‌هایی که نوع masque را می‌شناسند
 // (Mihomo/Clash.Meta، FlClash، Clash Verge، Hiddify) آن را می‌خوانند.
 // ============================================================================
 export async function buildWarpMasqueBundle(cfg = {}, options = {}) {
@@ -96,7 +96,7 @@ export async function buildWarpMasqueBundle(cfg = {}, options = {}) {
       `sni: ${WARP_MASQUE_SNI}`,
       `nodes: ${count}`,
       'اگر کلاینت نوع masque را پشتیبانی نکند، این فایل را وارد نکنید؛',
-      'برای کلاینت‌های وایرگارد از ZIP اصلی WARP استفاده کنید.'
+      'برای کلاینت‌های وایرگارد از ساب اصلی WARP استفاده کنید.'
     ].join('\n') + '\n'
   });
 

@@ -1213,9 +1213,7 @@ export async function handlePublicUserStatusApi(request, env, token) {
         statusPage: `${url.origin}/status/${encodeURIComponent(subKey)}`,
         clash: `${baseSub}?target=clash`,
         singbox: `${baseSub}?target=singbox`,
-        raw: `${baseSub}?target=raw`,
-        warpZip: `${url.origin}/warp/${encodeURIComponent(subKey)}?format=zip`,
-        ovpnZip: `${baseSub}?target=ovpn&format=zip`
+        raw: `${baseSub}?target=raw`
       },
       nodeCount: nodes.length,
       nodes

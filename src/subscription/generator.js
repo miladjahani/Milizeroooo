@@ -19,11 +19,6 @@ import {
   MULTI_PLACEMENT_COLOS,
   OFFICIAL_DIRECT_IPS,
   OFFICIAL_DIRECT_IPV6,
-  OPENVPN_CSV_SOURCES,
-  OPENVPN_PROFILE_SOURCES,
-  OPENVPN_PUBLIC_PASS,
-  OPENVPN_RAW_PROFILE_SOURCES,
-  OPENVPN_PUBLIC_USER,
   WARP_DEFAULT_ADDRESS,
   WARP_DEFAULT_HOST,
   WARP_DEFAULT_PORT,
@@ -52,7 +47,6 @@ import {
   addressFamilyLabel,
   buildAntiFilterSni,
   buildNodeDisplayName,
-  buildZip,
   decodeBase64Utf8,
   encodeBase64Utf8,
   finalizeMiliSubscriptionLinks,
@@ -1858,7 +1852,7 @@ export function buildPlainWireGuardConf(config = {}, name = 'WARP') {
   ].join('\n') + '\n';
 }
 
-// بستهٔ کانفیگ‌های آمادهٔ WARP برای دانلود (zip) — بدون نیاز به هیچ تنظیمی در پنل:
+// بستهٔ کانفیگ‌های آمادهٔ WARP برای دانلود مستقیم — بدون نیاز به هیچ تنظیمی در پنل:
 // WARP، WARP PRO، ماتریس کامل اندپوینت‌های IPv4/IPv6 در چند پورت و چند پروفایل
 // مبهم‌سازی. پارامترها بر اساس شناسهٔ کاربر ساخته می‌شوند تا هر کاربر بستهٔ
 // اختصاصی خودش را بگیرد (امضای شبکه‌ای یکسان برای همهٔ کاربران خطرناک است).
@@ -2056,7 +2050,7 @@ export async function buildWarpConfBundle(cfg = {}, options = {}) {
     }
     return `  - { ${parts.join(', ')} }`;
   });
-  // ۲-ب) MASQUE در بستهٔ مستقل /warp/masque ارائه می‌شود و عمداً در این ZIP نیست.
+  // ۲-ب) MASQUE در مسیر مستقل /warp/masque ارائه می‌شود و عمداً در این بسته نیست.
 
   files.push({
     name: 'WARP-clash.yaml',
@@ -2146,7 +2140,7 @@ export async function buildWarpConfBundle(cfg = {}, options = {}) {
       '',
       `files: ${files.length + 1} — IPv4 + IPv6 endpoints, multiple UDP ports, 4 tuning profiles`,
       '',
-      'formats inside this zip:',
+      'formats on this endpoint (?format=…):',
       '  *.conf ................ AmneziaWG profile (Jc/Jmin/Jmax + AWG2/AWG3 signatures)',
       '  plain-wireguard/*.conf . standard WireGuard profile (no AmneziaWG keys)',
       '  WARP-clash.yaml ....... Clash Meta / Mihomo profile (clash-verge, flclash, stash)',
@@ -2158,7 +2152,7 @@ export async function buildWarpConfBundle(cfg = {}, options = {}) {
       '  WARP-sub-base64.txt ... same links in base64 subscription form',
       '',
       'WARP MASQUE (HTTP/3) deliberately lives in its own bundle:',
-      '  /warp/masque/<token>?format=zip|clash|json|links',
+      '  /warp/masque/<token>?format=clash|json|links',
       '  endpoints.txt ......... endpoint matrix (host / port / profile)',
       '',
       'AmneziaWG: import any .conf into AmneziaWG (Windows / Android / iOS / macOS).',
@@ -2232,251 +2226,6 @@ export async function buildWarpFamilyLinks(cfg = {}, options = {}) {
   return links;
 }
 
-// ============================================================================
-// OpenVPN — پروفایل‌های رایگان و زنده (VPNGate) با پشتیبانی چندکشوری
-// ============================================================================
-
-let openVpnCache = { at: 0, items: [], key: '' };
-const OPENVPN_CACHE_TTL = 30 * 60 * 1000;
-const OPENVPN_ROTATE_MS = 30 * 60 * 1000;
-const OPENVPN_MAX_CHARS = 320000; // برش امن برای جلوگیری از دریافت کل فایل ۱.۳ مگابایتی
-
-function extractOvpnDirective(text, name) {
-  const match = String(text || '').match(new RegExp(`^\\s*${name}\\s+(.+)$`, 'mi'));
-  return match ? match[1].trim() : '';
-}
-
-function extractOvpnBlock(text, tag) {
-  const match = String(text || '').match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, 'i'));
-  return match ? match[1].trim() : '';
-}
-
-async function readLimitedText(response, maxChars) {
-  if (!response.body || typeof response.body.getReader !== 'function') {
-    const full = await response.text();
-    return full.slice(0, maxChars);
-  }
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let text = '';
-  try {
-    while (text.length < maxChars) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      text += decoder.decode(value, { stream: true });
-    }
-  } catch (_e) {
-    // اگر برش خورد، همان مقدار خوانده‌شده کافی است
-  }
-  try { await reader.cancel(); } catch (_e) {}
-  return text;
-}
-
-// تبدیل متن یک پروفایل ‎.ovpn‎ خام به نود قابل استفاده در Clash / خروجی ‎.ovpn‎
-export function parseOvpnProfileText(profileText, meta = {}) {
-  const profile = String(profileText || '').replace(/\r\n/g, '\n');
-  if (!profile.includes('remote ')) return null;
-  const remote = extractOvpnDirective(profile, 'remote').split(/\s+/);
-  const server = remote[0];
-  if (!server) return null;
-  const ca = extractOvpnBlock(profile, 'ca');
-  if (!ca) return null;
-  const cc = String(meta.country || '').trim().toUpperCase();
-  const proto = (extractOvpnDirective(profile, 'proto') || 'udp').toLowerCase();
-  return {
-    name: meta.name || `OpenVPN-${cc || 'ML'}-${(parseInt(meta.index, 10) || 0) + 1}`,
-    country: cc,
-    server,
-    port: parseInt(remote[1], 10) || 1194,
-    proto: proto.startsWith('tcp') ? 'tcp' : 'udp',
-    cipher: extractOvpnDirective(profile, 'cipher') || 'AES-128-CBC',
-    auth: extractOvpnDirective(profile, 'auth') || 'SHA1',
-    ca,
-    cert: extractOvpnBlock(profile, 'cert'),
-    key: extractOvpnBlock(profile, 'key'),
-    tlsAuth: extractOvpnBlock(profile, 'tls-auth') || extractOvpnBlock(profile, 'tls-crypt'),
-    keyDirection: extractOvpnDirective(profile, 'key-direction') || '1',
-    username: OPENVPN_PUBLIC_USER,
-    password: OPENVPN_PUBLIC_PASS,
-    profile
-  };
-}
-
-// تبدیل خطوط CSV منبع VPNGate به نودهای OpenVPN
-export function parseOpenVpnList(raw, cfg = {}) {
-  if (!isEnabledValue(cfg.ovpn, true)) return [];
-  const limit = Math.max(0, Math.min(parseInt(cfg.ovpnCount, 10) || 8, 24));
-  if (limit === 0) return [];
-  const countryFilter = String(cfg.ovpnCountries || '')
-    .split(',')
-    .map(x => x.trim().toUpperCase())
-    .filter(Boolean);
-  const seenCountries = new Set();
-  const items = [];
-  for (const line of String(raw || '').split(/\r?\n/)) {
-    if (!line || line.startsWith('*') || line.startsWith('#')) continue;
-    const cols = line.split(',');
-    if (cols.length < 15) continue;
-    const cc = String(cols[6] || '').trim().toUpperCase();
-    const profileB64 = String(cols[cols.length - 1] || '').trim();
-    if (!profileB64) continue;
-    if (countryFilter.length && !countryFilter.includes(cc)) continue;
-    // در حالت آزاد از هر کشور فقط یک سرور انتخاب می‌شود تا ساب‌لینک چندلوکیشن بماند
-    if (!countryFilter.length && seenCountries.has(cc)) continue;
-    const node = parseOvpnProfileText(decodeBase64Utf8(profileB64), { country: cc, index: items.length });
-    if (!node) continue;
-    const protoFilter = String(cfg.ovpnProto || 'auto').toLowerCase();
-    if ((protoFilter === 'udp' || protoFilter === 'tcp') && node.proto !== protoFilter) continue;
-    items.push(node);
-    seenCountries.add(cc);
-    if (items.length >= limit) break;
-  }
-  return items;
-}
-
-// پروفایل‌های تنظیم کلاینت OpenVPN — هر پروفایل همان تونل است با MTU/DNS متفاوت،
-// تا در هر اپراتور حداقل یکی از پروفایل‌ها بالا بیاید (ضد فیلترینگ عملی).
-const OVPN_TUNING_PRESETS = [
-  { id: 'balanced', mtu: 1400, dns: '1.1.1.1' },
-  { id: 'mtu-safe', mtu: 1340, dns: '1.0.0.1' },
-  { id: 'mobile', mtu: 1240, dns: '1.1.1.1' }
-];
-
-// انتخاب پروفایل(های) تنظیم OpenVPN از مقدار فرم کاربر؛ هم ZIP و هم فایل
-// تک‌نفره از همین تابع استفاده می‌کنند تا تنظیم فرم واقعاً در خروجی دیده شود.
-export function resolveOvpnTuningPresets(mode = 'all') {
-  const wanted = String(mode || 'all').toLowerCase();
-  const list = wanted === 'all'
-    ? OVPN_TUNING_PRESETS
-    : OVPN_TUNING_PRESETS.filter(preset => preset.id === wanted);
-  return list.length ? list : OVPN_TUNING_PRESETS;
-}
-
-// افزودن تنظیمات امن/ضد DPI به یک پروفایل .ovpn بدون دست زدن به کلیدها و CA
-// (هیچ دایرکتیو امنیتی سرور تغییر نمی‌کند؛ فقط پارامترهای سمت کلاینت تنظیم می‌شوند)
-export function buildOvpnVariant(profileText, node = {}, preset = {}, seed = '') {
-  const text = String(profileText || '').replace(/\r\n/g, '\n').trimEnd();
-  if (!text.includes('remote ')) return text;
-  const presetId = preset.id || 'balanced';
-  // جیتر کوچک بر اساس کاربر: هر کاربر MTU کمی متفاوت دارد (امضای DPI یکسان نباشد)
-  const jitter = awgHash(`${seed}:${node.server || ''}:${node.port || ''}:${presetId}`) % 21;
-  const mtu = Math.max(1100, (parseInt(preset.mtu, 10) || 1400) - jitter);
-  const mssfix = Math.max(1000, mtu - 60);
-  const stripped = text
-    .replace(/^\s*(tun-mtu|mssfix|sndbuf|rcvbuf|persist-tun|nobind|resolv-retry|connect-retry|connect-retry-max|tls-version-min|dhcp-option DNS)\b.*$/gmi, '')
-    .replace(/\n{3,}/g, '\n\n');
-  const extra = [
-    `# --- ${BRAND_NAME} tuning (${presetId}) ---`,
-    `tun-mtu ${mtu}`,
-    `mssfix ${mssfix}`,
-    'sndbuf 0',
-    'rcvbuf 0',
-    'persist-tun',
-    'nobind',
-    'resolv-retry infinite',
-    'connect-retry 1 2',
-    'connect-retry-max 8',
-    'tls-version-min 1.2',
-    `dhcp-option DNS ${preset.dns || '1.1.1.1'}`
-  ];
-  return `${stripped}\n\n${extra.join('\n')}\n`;
-}
-
-function isOvpnCsv(text) {
-  const head = String(text || '').slice(0, 400);
-  return head.includes('OpenVPN_ConfigData_Base64') || head.startsWith('*vpn_servers') || head.includes('#HostName,IP,');
-}
-
-// انتخاب منابع: لیست سفارشی مدیر (ovpnSource) یا فایل‌های ‎.ovpn‎ مخزن گیت‌هاب، با چرخش دوره‌ای
-function pickOpenVpnSources(cfg = {}, limit = 4) {
-  const custom = String(cfg.ovpnSource || '')
-    .split(',')
-    .map(x => x.trim())
-    .filter(Boolean);
-  const pool = custom.length ? custom : OPENVPN_RAW_PROFILE_SOURCES;
-  const countryFilter = String(cfg.ovpnCountries || '')
-    .split(',')
-    .map(x => x.trim().toUpperCase())
-    .filter(Boolean);
-  const withCountry = pool.map(url => {
-    const match = String(url).match(/_([A-Za-z]{2})\.ovpn(?:[?#]|$)/);
-    return { url, country: match ? match[1].toUpperCase() : '' };
-  });
-  const filtered = countryFilter.length
-    ? withCountry.filter(item => !item.country || countryFilter.includes(item.country))
-    : withCountry;
-  if (!filtered.length) return [];
-  const bucket = Math.floor(Date.now() / OPENVPN_ROTATE_MS);
-  const shift = bucket % filtered.length;
-  const rotated = [...filtered.slice(shift), ...filtered.slice(0, shift)];
-  return rotated.slice(0, Math.max(1, limit));
-}
-
-export async function fetchOpenVpnNodes(cfg = {}, force = false) {
-  if (!isEnabledValue(cfg.ovpn, true)) return [];
-  const limit = Math.max(0, Math.min(parseInt(cfg.ovpnCount, 10) || 8, 24));
-  if (limit === 0) return [];
-  // کلید کش شامل فیلترها هم هست؛ وگرنه تغییر پروتکل/کشور/تعداد، نتیجهٔ قدیمی را برمی‌گرداند
-  const cacheKey = [limit, String(cfg.ovpnCountries || '').toUpperCase(), String(cfg.ovpnProto || 'auto').toLowerCase()].join('|');
-  // کش فقط وقتی کافی است که به اندازهٔ درخواست پروفایل داشته باشد
-  if (!force && openVpnCache.key === cacheKey && openVpnCache.items.length >= limit && Date.now() - openVpnCache.at < OPENVPN_CACHE_TTL) {
-    return openVpnCache.items;
-  }
-
-  const fetchProfile = async (source, index) => {
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 7000);
-      const resp = await fetch(source.url, {
-        headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'text/plain' },
-        signal: controller.signal
-      });
-      if (!resp.ok) return [];
-      const text = await readLimitedText(resp, OPENVPN_MAX_CHARS);
-      clearTimeout(timer);
-      if (isOvpnCsv(text)) return parseOpenVpnList(text, cfg);
-      const node = parseOvpnProfileText(text, { country: source.country, index });
-      return node ? [node] : [];
-    } catch (_e) {
-      return [];
-    }
-  };
-
-  const collected = [];
-  // ۱) فهرست زندهٔ VPNGate: چندین کشور با یک درخواست (پایدارترین منبع)
-  for (const url of OPENVPN_CSV_SOURCES) {
-    const nodes = await fetchProfile({ url, country: '' }, 0);
-    if (nodes.length) {
-      collected.push(...nodes);
-      break;
-    }
-  }
-  // ۲) پروفایل‌های خام مخزن برای تنوع بیشتر کشورها (با چرخش دوره‌ای)
-  if (collected.length < limit) {
-    const sources = pickOpenVpnSources(cfg, limit - collected.length + 2);
-    const results = await Promise.allSettled(sources.map(fetchProfile));
-    for (const result of results) {
-      if (result.status === 'fulfilled' && Array.isArray(result.value)) collected.push(...result.value);
-    }
-  }
-
-  const seen = new Set();
-  const items = [];
-  const protoFilter = String(cfg.ovpnProto || 'auto').toLowerCase();
-  for (const node of collected) {
-    if ((protoFilter === 'udp' || protoFilter === 'tcp') && node.proto !== protoFilter) continue;
-    const key = `${node.server}:${node.port}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    items.push(node);
-    if (items.length >= limit) break;
-  }
-
-  if (items.length) openVpnCache = { at: Date.now(), items, key: cacheKey };
-  return items;
-}
-
-// ============================================================================
 // آدرس واسط «تحریم‌شکن»: خروجی همهٔ نودها از یک پروکسی بیرون از ایران عبور
 // می‍کند تا سرویس‌هایی که آی‌پی ایران را مسدود می‌کنند باز شوند. انتخاب پایدار
 // است تا با هر بار خواندن ساب‌لینک عوض نشود.
@@ -3255,90 +3004,7 @@ export async function handleSubscriptionResponse(request, userOrConfig, url = nu
 
   const target = detectTargetFromRequest(request, url);
 
-  // ساب‌لینک OpenVPN: پروفایل خام (قابل ایمپورت در کلاینت‌های OpenVPN)
-  if (['ovpn', 'openvpn'].includes(target)) {
-    if (!isEnabledValue(cfg.ovpn, true)) {
-      return new Response('نودهای OpenVPN در پنل مدیریت miliconfig خاموش است.', {
-        status: 403,
-        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }
-      });
-    }
-    const ovpnNodes = await fetchOpenVpnNodes(cfg);
-    if (!ovpnNodes.length) {
-      return new Response('در حال حاضر پروفایل OpenVPN در دسترس نیست؛ لطفاً بعداً تلاش کنید.', {
-        status: 503,
-        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }
-      });
-    }
-    // ?format=zip → همهٔ پروفایل‌ها در یک بستهٔ قابل دانلود؛ در غیر این صورت تک‌فایل .ovpn
-    const wantZip = ['zip', 'bundle', 'pack'].includes(String(url.searchParams.get('format') || '').toLowerCase());
-    if (wantZip) {
-      const used = new Set();
-      const files = [];
-      const seed = String(userOrConfig?.uuid || cfg.wk || BRAND_NAME);
-      const chosenTuning = resolveOvpnTuningPresets(cfg.ovpnTuning);
-      ovpnNodes.slice(0, 10).forEach((node, idx) => {
-        const code = String(node.country || 'ML').toUpperCase();
-        for (const preset of chosenTuning) {
-          let name = `${BRAND_NAME}-${code}-${String(idx + 1).padStart(2, '0')}-${preset.id}.ovpn`;
-          while (used.has(name)) name = name.replace(/\.ovpn$/, `-${Date.now() % 997}.ovpn`);
-          used.add(name);
-          const header = `# ${BRAND_NAME} OpenVPN — ${code} ${node.server}:${node.port}/${node.proto} (${preset.id})\n`;
-          files.push({ name, data: header + buildOvpnVariant(node.profile, node, preset, seed) });
-        }
-      });
-      files.push({
-        name: 'servers.txt',
-        data: [
-          `# ${BRAND_NAME} OpenVPN servers in this bundle`,
-          ...ovpnNodes.slice(0, 10).map((node, idx) =>
-            `${String(idx + 1).padStart(2, '0')}\t${node.country || 'ML'}\t${node.server}\t${node.port}\t${node.proto}\t${node.cipher}`
-          )
-        ].join('\n') + '\n'
-      });
-      files.push({
-        name: 'README.txt',
-        data: [
-          `${BRAND_NAME} — ${files.length} OpenVPN profile(s)`,
-          '',
-          'هر سرور در سه پروفایل تنظیم شده ارائه می‌شود (balanced / mtu-safe / mobile).',
-          'اگر یکی وصل نشد، پروفایل بعدی همان کشور را امتحان کنید.',
-          'Import into OpenVPN Connect / AmneziaVPN / OpenVPN GUI.',
-          'Username/password for public VPNGate servers: vpn / vpn',
-          '',
-          `profiles: ${ovpnNodes.length} servers x ${chosenTuning.length} tuning presets`
-        ].join('\n')
-      });
-      return new Response(buildZip(files), {
-        status: 200,
-        headers: {
-          'Content-Type': 'application/zip',
-          'Content-Disposition': 'attachment; filename="miliconfig-openvpn.zip"',
-          'Cache-Control': 'no-store',
-          'Access-Control-Allow-Origin': '*'
-        }
-      });
-    }
-    const first = ovpnNodes[0];
-    const firstTuning = resolveOvpnTuningPresets(cfg.ovpnTuning)[0];
-    const body = [
-      `# ${BRAND_NAME} OpenVPN - ${first.country || 'ML'} (${first.server}:${first.port}/${first.proto})`,
-      `# ${ovpnNodes.length} سرور در این ساب‌لینک موجود است؛ برای بستهٔ کامل ?format=zip`,
-      `# tuning: ${firstTuning.id}`,
-      buildOvpnVariant(first.profile, first, firstTuning, String(userOrConfig?.uuid || cfg.wk || BRAND_NAME))
-    ].join('\n');
-    return new Response(body, {
-      status: 200,
-      headers: {
-        'Content-Type': 'application/x-openvpn-profile; charset=utf-8',
-        'Content-Disposition': 'attachment; filename="miliconfig-openvpn.ovpn"',
-        'Cache-Control': 'no-store',
-        'Access-Control-Allow-Origin': '*'
-      }
-    });
-  }
-
-  const isJkTarget = ['vg', 'jk', 'jiakuan'].includes(target);
+    const isJkTarget = ['vg', 'jk', 'jiakuan'].includes(target);
   if (isJkTarget && cfg.jk !== 'yes') {
     return new Response('زنجیره اینترنت خانگی فعال نیست. در پنل مدیریت miliconfig گزینه «فعال‌سازی زنجیره اینترنت خانگی (jk)» را روشن کنید.', {
       status: 403,
@@ -3378,11 +3044,8 @@ export async function handleSubscriptionResponse(request, userOrConfig, url = nu
     case 'stash':
     case 'meta':
     case 'clashmeta': {
-      // نودهای OpenVPN (پروفایل‌های زندهٔ VPNGate) فقط در خروجی Clash/Mihomo قابل استفاده‌اند.
-      // در حالت آی‌پی ثابت، OpenVPN اضافه نمی‌شود چون آدرس/کشور خروجی آن قابل پین نیست.
-      // MASQUE هم در ساب/ZIP مستقل /warp/masque ارائه می‌شود و در ساب اصلی نیست.
-      const ovpnNodes = cfg.ipMode === 'fixed' ? [] : await fetchOpenVpnNodes(cfg);
-      bodyContent = generateClashConfig(finalLinks, { ...cfg, ovpnNodes, masqueNodes: [] });
+      // MASQUE در ساب مستقل /warp/masque ارائه می‌شود و در ساب اصلی نیست.
+      bodyContent = generateClashConfig(finalLinks, { ...cfg, masqueNodes: [] });
       contentType = 'text/yaml; charset=utf-8';
       break;
     }

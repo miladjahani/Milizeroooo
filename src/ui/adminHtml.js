@@ -202,7 +202,6 @@ export function renderAdminDashboardHtml(initialData = {}) {
     power: icon('power'),
     layers: icon('layers'),
     download: icon('download'),
-    zip: icon('zip'),
     server: icon('server'),
     terminal: icon('terminal'),
     signal: icon('signal'),
@@ -4201,7 +4200,7 @@ ${PWA_HEAD_TAGS}
               <ul>
                 <li>فقط کشورهایی نمایش داده می‌شوند که <b>ProxyIP رسمی</b> دارند؛ لوکیشن نمایشی وجود ندارد.</li>
                 <li>لینک هر کارت با <b>کاربر انتخاب‌شده</b> ساخته می‌شود؛ برای همهٔ کشورها هم گزینهٔ MULTI وجود دارد.</li>
-                <li>WARP و OpenVPN در بخش جمع‌شدهٔ پایین همان تب هستند.</li>
+                <li>ابزارهای WARP در بخش جمع‌شدهٔ پایین همان تب هستند.</li>
               </ul>
             </div>
             <div class="help-card">
@@ -4342,7 +4341,7 @@ ${PWA_HEAD_TAGS}
 
         <!-- چندلوکیشن و WARP -->
         <section class="help-pane" data-help-pane="warp">
-          <p class="help-lead">اینجا فقط کشورهایی را می‌بینی که خروجی واقعی همان کشور را دارند؛ ابزارهای WARP و OpenVPN در بخش جمع‌شدهٔ پایین قرار گرفته‌اند.</p>
+          <p class="help-lead">اینجا فقط کشورهایی را می‌بینی که خروجی واقعی همان کشور را دارند؛ ابزارهای WARP در بخش جمع‌شدهٔ پایین قرار گرفته‌اند.</p>
           <div class="help-grid">
             <div class="help-card">
               <h4>${icon('globe')} ساب هر کشور</h4>
@@ -4370,11 +4369,10 @@ ${PWA_HEAD_TAGS}
               </ul>
             </div>
             <div class="help-card">
-              <h4>${icon('zip')} اندپوینت WARP</h4>
+              <h4>${icon('warp')} اندپوینت WARP</h4>
               <ul>
                 <li>یک آدرس برای همهٔ فرمت‌ها: <span class="help-kbd">/warp/شناسه</span></li>
                 <li>خودش از روی کلاینت تشخیص می‌دهد YAML، JSON یا base64 بدهد.</li>
-                <li>برای گرفتن همهٔ فایل‌ها با هم، دکمهٔ ZIP را بزن.</li>
               </ul>
             </div>
           </div>
@@ -4873,7 +4871,6 @@ ${PWA_HEAD_TAGS}
     }
 
     var token = locationToken();
-    var base = origin() + '/sub/' + encodeURIComponent(token);
     var ep = origin() + '/warp/' + encodeURIComponent(token);
     var countries = INITIAL_DATA.countrySources || {};
     var vipList = INITIAL_DATA.vipCountries || [];
@@ -4904,23 +4901,16 @@ ${PWA_HEAD_TAGS}
 
     // ابزارهای تکمیلی داخل یک بخش جمع‌شده می‌مانند تا صفحهٔ لوکیشن‌ها فقط
     // کشورها را نشان دهد و شلوغ نشود.
-    html += '<details class="loc-tools"><summary>' + ICO.warp + ' ابزارهای WARP و OpenVPN <span class="chev">' + ICO.chevron + '</span></summary><div class="loc-tools-body">' +
+    html += '<details class="loc-tools"><summary>' + ICO.warp + ' ابزارهای WARP <span class="chev">' + ICO.chevron + '</span></summary><div class="loc-tools-body">' +
       '<div class="loc-tool"><div><div class="loc-name">WARP / WARP PRO</div><div class="loc-meta">AmneziaWG + WireGuard · Clash · sing-box</div></div><div class="toolbar">' +
-      '<a class="btn sm" href="' + origin() + '/warp/' + encodeURIComponent(token) + '?format=zip" download>' + ICO.zip + ' ZIP</a>' +
       '<a class="btn sm ghost" href="' + origin() + '/warp/' + encodeURIComponent(token) + '?format=conf" download>WARP.conf</a>' +
       '<a class="btn sm ghost" href="' + origin() + '/warp/' + encodeURIComponent(token) + '?format=links" download>links.txt</a>' +
-      '<a class="btn sm ghost" href="' + origin() + '/warp/masque/' + encodeURIComponent(token) + '?format=zip" download>' + ICO.zip + ' MASQUE</a>' +
       '</div></div>' +
       '<div class="loc-tool"><div><div class="loc-name">اندپوینت اختصاصی WARP</div><div class="loc-meta">Clash · sing-box · WireGuard · Shadowrocket</div></div><div class="toolbar">' +
       '<button class="btn sm primary" type="button" data-act="copy" data-url="' + ep + '?format=clash">' + ICO.copy + ' Clash</button>' +
       '<button class="btn sm ghost" type="button" data-act="copy" data-url="' + ep + '?format=singbox">' + ICO.copy + ' sing-box</button>' +
       '<button class="btn sm ghost" type="button" data-act="copy" data-url="' + ep + '?format=conf">' + ICO.copy + ' WireGuard</button>' +
       '<button class="btn sm ghost" type="button" data-act="copy" data-url="' + ep + '?format=base64">' + ICO.copy + ' base64</button>' +
-      '<a class="btn sm ghost" href="' + ep + '?format=zip" download="miliconfig-warp.zip">' + ICO.zip + ' ZIP</a>' +
-      '</div></div>' +
-      '<div class="loc-tool"><div><div class="loc-name">OpenVPN</div><div class="loc-meta">.ovpn · 3 پروفایل تنظیم · ZIP</div></div><div class="toolbar">' +
-      '<a class="btn sm" href="' + base + '?target=ovpn&format=zip" download>' + ICO.zip + ' ZIP</a>' +
-      '<a class="btn sm ghost" href="' + base + '?target=ovpn" download>.ovpn</a>' +
       '</div></div>' +
       '</div></details>';
 
@@ -5733,12 +5723,6 @@ ${PWA_HEAD_TAGS}
         { key: 'warpDns', section: 'پروفایل WARP', label: 'DNS نودهای WARP', type: 'select', def: 'auto', options: [['auto', 'پیش‌فرض ثبت‌نام'], ['cloudflare', 'Cloudflare 1.1.1.1'], ['cloudflare-alt', 'Cloudflare 1.0.0.1'], ['both', 'هر دو (1.1.1.1 + 1.0.0.1)'], ['google', 'Google 8.8.8.8']] },
         { key: 'warpObf', section: 'پروفایل WARP', label: 'پروفایل مبهم‌سازی (AmneziaWG)', type: 'select', def: 'all', options: [['all', 'همهٔ پروفایل‌ها (LITE/BALANCED/AGGRESSIVE/STEALTH)'], ['off', 'بدون نسخهٔ اضافی مبهم‌سازی'], ['lite', 'فقط LITE'], ['balanced', 'فقط BALANCED'], ['aggressive', 'فقط AGGRESSIVE'], ['stealth', 'فقط STEALTH']], hint: 'پروفایل انتخابی، تعداد و نوع نودهای OBF را تعیین می‌کند.' },
         { key: 'warpFamily', section: 'پروفایل WARP', label: 'خانوادهٔ اندپوینت چندلوکیشن', type: 'select', def: 'auto', options: [['auto', 'خودکار (ترکیب IPv4 + IPv6)'], ['v4', 'فقط IPv4'], ['v6', 'فقط IPv6'], ['domain', 'فقط دامنه (dual-stack)']], hint: 'در حالت خودکار، هر سه نود از خانواده‌های مختلف ساخته می‌شود.' },
-        { key: 'ovpn', section: 'OpenVPN', label: 'OpenVPN', type: 'switch', def: 'no' },
-        { key: 'ovpnCount', section: 'OpenVPN', label: 'تعداد OpenVPN', type: 'number', def: 4, min: 0, max: 24 },
-        { key: 'ovpnCountries', section: 'OpenVPN', label: 'کشورهای OpenVPN', type: 'text', def: '', list: 'dlCountries' },
-        { key: 'ovpnProto', section: 'OpenVPN', label: 'پروتکل OpenVPN', type: 'select', def: 'auto', options: [['auto', 'خودکار (هر دو)'], ['udp', 'فقط UDP'], ['tcp', 'فقط TCP']], hint: 'پروفایل‌های ناسازگار از ساب حذف می‌شوند.' },
-        { key: 'ovpnTuning', section: 'OpenVPN', label: 'پروفایل تنظیم خروجی', type: 'select', def: 'all', options: [['all', 'هر سه پروفایل (balanced / mtu-safe / mobile)'], ['balanced', 'فقط balanced'], ['mtu-safe', 'فقط mtu-safe'], ['mobile', 'فقط mobile']], hint: 'در دانلود ZIP، هر سرور با همین پروفایل(ها) ساخته می‌شود.' },
-        { key: 'ovpnSource', section: 'OpenVPN', label: 'منبع OpenVPN', type: 'text', def: '', ph: 'https://... (کاما برای چند منبع)' }
       ]
     }
   ];
@@ -6075,7 +6059,7 @@ ${PWA_HEAD_TAGS}
     if (body) body.scrollTop = 0;
   }
 
-  // خلاصهٔ زندهٔ پنجرهٔ کاربر: وضعیت پروتکل‌ها/آی‌پی/فرگمنت/WARP/OpenVPN را
+  // خلاصهٔ زندهٔ پنجرهٔ کاربر: وضعیت پروتکل‌ها/آی‌پی/فرگمنت/WARP را
   // روی سربرگ فرم نشان می‌دهد تا معلوم باشد هر تنظیم در خروجی چه می‌کند.
   function updateFormSummary() {
     var box = $('userFormSummary');
@@ -6108,7 +6092,6 @@ ${PWA_HEAD_TAGS}
     parts.push(chip('تحریم‌شکن <b>' + (cfg.sb === 'yes' ? 'روشن · ' + proxyText : 'خاموش') + '</b>', cfg.sb === 'yes' ? 'on' : ''));
     var warpOn = cfg.warp === 'yes' || cfg.warpPro === 'yes' || cfg.warpMl === 'yes' || cfg.warpMasque === 'yes';
     if (warpOn) parts.push(chip('WARP <b>' + (parseInt(cfg.warpCount, 10) || 0) + '</b>', 'on'));
-    if (cfg.ovpn === 'yes') parts.push(chip('OpenVPN <b>' + (parseInt(cfg.ovpnCount, 10) || 0) + '</b>', 'on'));
     box.innerHTML = parts.join('');
   }
 
@@ -7630,7 +7613,7 @@ ${PWA_HEAD_TAGS}
     setAllPortChips(key, btn.hasAttribute('data-port-all'));
   });
 
-  // همهٔ لینک‌های دانلود مستقیم (WARP / OpenVPN / ZIP) از همان مسیر مطمئن
+  // همهٔ لینک‌های دانلود مستقیم WARP از همان مسیر مطمئن
   // عبور می‌کنند تا خطای ۴۰۳/۵۰۳ به‌جای فایل خراب، به‌صورت پیام دیده شود.
   document.addEventListener('click', function(event) {
     var link = event.target && event.target.closest ? event.target.closest('a[download][href]') : null;

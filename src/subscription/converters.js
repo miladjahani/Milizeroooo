@@ -290,41 +290,6 @@ function buildClashWireGuardYaml(node) {
   return lines.join('\n');
 }
 
-// نود OpenVPN برای Mihomo (type: openvpn) از پروفایل‌های زندهٔ VPNGate
-function buildClashOpenVpnYaml(node) {
-  const lines = [];
-  lines.push(`  - name: ${quoteYaml(node.name)}`);
-  lines.push('    type: openvpn');
-  lines.push(`    server: ${quoteYaml(node.server)}`);
-  lines.push(`    port: ${node.port}`);
-  lines.push(`    proto: ${node.proto === 'tcp' ? 'tcp' : 'udp'}`);
-  lines.push(`    udp: ${node.proto === 'tcp' ? 'false' : 'true'}`);
-  if (node.username) lines.push(`    username: ${quoteYaml(node.username)}`);
-  if (node.password) lines.push(`    password: ${quoteYaml(node.password)}`);
-  if (node.cipher) lines.push(`    cipher: ${quoteYaml(node.cipher)}`);
-  if (node.auth) lines.push(`    auth: ${quoteYaml(node.auth)}`);
-  if (node.tlsAuth) {
-    lines.push(`    tls-auth: ${quoteYaml(node.tlsAuth)}`);
-    lines.push(`    key-direction: ${quoteYaml(node.keyDirection || '1')}`);
-  }
-  lines.push('    dev: tun');
-  lines.push('    remote-dns-resolve: true');
-  lines.push('    dns: [1.1.1.1, 8.8.8.8]');
-  if (node.ca) {
-    lines.push(`    ca: |`);
-    lines.push(String(node.ca).split('\n').map(l => `      ${l}`).join('\n'));
-  }
-  if (node.cert) {
-    lines.push(`    cert: |`);
-    lines.push(String(node.cert).split('\n').map(l => `      ${l}`).join('\n'));
-  }
-  if (node.key) {
-    lines.push(`    key: |`);
-    lines.push(String(node.key).split('\n').map(l => `      ${l}`).join('\n'));
-  }
-  return lines.join('\n');
-}
-
 function buildClashNodeYaml(node, customECHDomain = 'cloudflare-ech.com', opts = {}) {
   if (node.proto === 'wireguard') return buildClashWireGuardYaml(node);
   // UDP روی هر نود قابل خاموش کردن است (تنظیم udp پنل)
@@ -402,10 +367,9 @@ export function generateClashConfig(links, options = {}) {
   const wantUdp = String(options.udp == null ? 'yes' : options.udp) !== 'no';
   const yamlUdpOpts = { udp: wantUdp };
   const nodes = links.map(parseShareLink).filter(n => n && (n.proto === 'vless' || n.proto === 'trojan' || n.proto === 'ss' || n.proto === 'wireguard'));
-  const ovpnNodes = Array.isArray(options.ovpnNodes) ? options.ovpnNodes : [];
   // نودهای WARP MASQUE (HTTP/3) — فقط Mihomo/Clash.Meta نوع masque را می‌فهمد
   const masqueNodes = Array.isArray(options.masqueNodes) ? options.masqueNodes : [];
-  const names = [...nodes.map(n => n.name), ...ovpnNodes.map(n => n.name), ...masqueNodes.map(n => n.name)];
+  const names = [...nodes.map(n => n.name), ...masqueNodes.map(n => n.name)];
 
   const header = [
     '# miliconfig v3.1 - Clash / Mihomo Subscription',
@@ -475,7 +439,6 @@ export function generateClashConfig(links, options = {}) {
 
   const proxiesSection = ['proxies:'];
   for (const n of nodes) proxiesSection.push(buildClashNodeYaml(n, customECHDomain, yamlUdpOpts));
-  for (const n of ovpnNodes) proxiesSection.push(buildClashOpenVpnYaml(n));
   for (const m of masqueNodes) {
     proxiesSection.push(
       `  - { name: "${m.name}", type: masque, server: "${m.server}", port: ${m.port}, ` +

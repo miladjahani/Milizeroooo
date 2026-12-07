@@ -28,7 +28,7 @@ import {
   refreshCountryProxyPool
 } from './subscription/generator.js';
 import { buildWarpMasqueBundle } from './subscription/masqueBundle.js';
-import { buildZip, isPrivateOrReservedTarget, timingSafeEqualStr } from './core/utils.js';
+import { isPrivateOrReservedTarget, timingSafeEqualStr } from './core/utils.js';
 import { IP_POOL, IP_POOL_COUNTRIES, IP_POOL_SIZE, IPV6_POOL, poolRandomAddressLines, poolSubscriptionText } from './config/ipPool.js';
 import {
   handleAuthApi,
@@ -550,10 +550,10 @@ export default {
         }
 
         // ۴-د-۲: دانلود مستقیم کانفیگ‌های WARP / WARP PRO / چندلوکیشن (AmneziaWG)
-        // /warp/<token>?format=zip|conf|json — بدون هیچ تنظیمی کار می‌کند؛
+        // /warp/<token>?format=conf|json|links — بدون هیچ تنظیمی کار می‌کند؛
         // حتی بدون توکن (آدرس /warp) هم یک بستهٔ آماده برمی‌گردد.
         if (pathParts[0] === 'warp' && String(pathParts[1] || '').toLowerCase() === 'masque') {
-          // ساب/ZIP مستقل WARP MASQUE (HTTP/3) — جدا از بستهٔ وایرگارد
+          // ساب مستقل WARP MASQUE (HTTP/3) — جدا از بستهٔ وایرگارد
           const masqueToken = decodeURIComponent(pathParts.slice(2).join('/'));
           let masqueUser = null;
           if (masqueToken && !isAdminAuthorizedPath(masqueToken, adminUuid, globalCfg.d)) {
@@ -566,7 +566,7 @@ export default {
             }
           }
           const masqueCfg = { ...globalCfg, ...((masqueUser && masqueUser.config) || {}), warpMasque: 'yes' };
-          const masqueFormat = String(url.searchParams.get('format') || 'zip').toLowerCase();
+          const masqueFormat = String(url.searchParams.get('format') || 'links').toLowerCase();
           const bundle = await buildWarpMasqueBundle(masqueCfg, { seed: masqueUser?.uuid || 'public' });
           const pick = (name, type, fileName) => {
             const file = bundle.files.find(item => item.name === name);
@@ -589,14 +589,7 @@ export default {
           if (['links', 'txt', 'text', 'conf'].includes(masqueFormat)) {
             return pick('endpoints.txt', 'text/plain; charset=utf-8', 'masque-endpoints.txt');
           }
-          return new Response(buildZip(bundle.files), {
-            status: 200,
-            headers: {
-              'Content-Type': 'application/zip',
-              'Content-Disposition': 'attachment; filename="miliconfig-warp-masque.zip"',
-              'Cache-Control': 'no-store'
-            }
-          });
+          return pick('endpoints.txt', 'text/plain; charset=utf-8', 'masque-endpoints.txt');
         }
 
         if (pathParts[0] === 'warp') {
@@ -626,9 +619,9 @@ export default {
             if (new RegExp("sing-?box|hiddify|sfa|sfi|sfm|karing").test(warpUa)) return 'singbox';
             return 'base64';
           };
-          // فرمت‌های شناخته‌شده؛ هر مقدار ناشناخته به قالب کلاینت برمی‌گردد (نه ZIP)
+          // فرمت‌های شناخته‌شده؛ هر مقدار ناشناخته به قالب کلاینت برمی‌گردد
           const KNOWN_WARP_FORMATS = new Set([
-            'zip', 'clash', 'yaml', 'mihomo', 'singbox', 'sing-box', 'sb', 'hiddify', 'karing', 'json-sub',
+            'clash', 'yaml', 'mihomo', 'singbox', 'sing-box', 'sb', 'hiddify', 'karing', 'json-sub',
             'base64', 'sub', 'v2ray', 'v2rayng', 'nekobox', 'shadowrocket', 'text', 'txt64',
             'conf', 'wg', 'txt', 'links', 'json'
           ]);
@@ -692,14 +685,7 @@ export default {
               headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }
             });
           }
-          return new Response(buildZip(bundle.files), {
-            status: 200,
-            headers: {
-              'Content-Type': 'application/zip',
-              'Content-Disposition': 'attachment; filename="miliconfig-warp.zip"',
-              'Cache-Control': 'no-store'
-            }
-          });
+          return pickFormat('WARP-sub-base64.txt', 'text/plain; charset=utf-8', 'miliconfig-warp-base64.txt');
         }
 
         // ۴-هـ: دسترسی به پنل مدیریت ادمین یا صفحه وضعیت کاربر با /{token}

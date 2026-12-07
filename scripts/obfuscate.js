@@ -59,6 +59,61 @@ const SENSITIVE_KEYWORDS_RE =
 
 const DECODE_MARKER = '__MILI_DECODE_STR__';
 
+// ----------------------------------------------------------------------------
+// فشرده‌سازی بی‌خطر HTML/CSS داخل رشته‌های قالب (پنل، صفحهٔ ورود و وضعیت):
+// فقط تورفتگی خطوطی که با تگ شروع می‌شوند و فضای اضافی داخل <style> حذف می‌شود؛
+// متن، <pre> و اسکریپت‌ها دست‌نخورده می‌مانند تا ظاهر و رفتار عوض نشود.
+// ----------------------------------------------------------------------------
+function compressCssWhitespace(css) {
+  let out = '';
+  let quote = '';
+  let pending = false;
+  for (let i = 0; i < css.length; i++) {
+    const ch = css[i];
+    if (quote) {
+      out += ch;
+      if (ch === '\\') { out += css[i + 1] || ''; i++; continue; }
+      if (ch === quote) quote = '';
+      continue;
+    }
+    if (ch === '/' && css[i + 1] === '*') {
+      const end = css.indexOf('*/', i + 2);
+      i = end < 0 ? css.length : end + 1;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      if (pending && out && !/[{;:,>(]$/.test(out)) out += ' ';
+      pending = false;
+      quote = ch;
+      out += ch;
+      continue;
+    }
+    if (ch === ' ' || ch === '\n' || ch === '\t' || ch === '\r') { pending = true; continue; }
+    if (ch === '{' || ch === '}' || ch === ';' || ch === ',' || ch === '>') {
+      out = out.replace(/ +$/, '');
+      out += ch;
+      pending = false;
+      continue;
+    }
+    if (pending && out && !/[{;:,>(]$/.test(out)) out += ' ';
+    pending = false;
+    out += ch;
+  }
+  return out.trim();
+}
+
+function compactMarkupWhitespace(text) {
+  const hasMarkup = text.includes('<style') || text.includes('</');
+  const isScript = text.length > 3000 && !text.includes('<style') && /(?:^|\n)\s*(?:var |let |const |function |\(function|\/\/)/.test(text.slice(0, 400));
+  if (!hasMarkup && !isScript) return text;
+  // تورفتگی خطوط در CSS/JS سمت کلاینت معنایی ندارد؛ خطوط و فاصله‌ها حفظ
+  // می‌شوند تا ASI و متن‌های چندخطی نشکنند.
+  let out = text.replace(/\n[ \t\r]+/g, '\n');
+  out = out.replace(/<!--(?!\[if)[\s\S]*?-->/g, '');
+  out = out.replace(/(<style[^>]*>)([\s\S]*?)(<\/style>)/gi, (_m, open, css, close) => open + compressCssWhitespace(css) + close);
+  return out;
+}
+
 function hasSensitiveKeyword(text = '') {
   SENSITIVE_KEYWORDS_RE.lastIndex = 0;
   return SENSITIVE_KEYWORDS_RE.test(String(text || ''));
@@ -152,7 +207,26 @@ function astEncryptStringsEdgetunnel(code) {
       if (!isImportOrExport) {
         const hasSensitive = hasSensitiveKeyword(node.value);
         if (hasSensitive) {
-          if (!isPropKey) {
+          if (!isPropKey && node.value.length > 4096) {
+            // رشتهٔ خیلی بلند را کامل base64 نکن (۳۳٪ بزرگ‌تر می‌شود)؛ فقط
+            // خود کلیدواژه‌ها جدا کدگذاری می‌شوند و بقیهٔ متن ساده می‌ماند.
+            const parts = [];
+            const re = new RegExp(SENSITIVE_KEYWORDS_RE.source, SENSITIVE_KEYWORDS_RE.flags);
+            let last = 0;
+            let hit;
+            while ((hit = re.exec(node.value)) !== null) {
+              if (!hit[0].length) { re.lastIndex++; continue; }
+              if (hit.index > last) parts.push(JSON.stringify(node.value.slice(last, hit.index)));
+              parts.push(makeDecodeCall(hit[0]));
+              last = hit.index + hit[0].length;
+            }
+            if (last < node.value.length) parts.push(JSON.stringify(node.value.slice(last)));
+            replacements.push({
+              start: node.start,
+              end: node.end,
+              replacement: parts.length > 1 ? `(${parts.join(' + ')})` : parts[0]
+            });
+          } else if (!isPropKey) {
             replacements.push({
               start: node.start,
               end: node.end,
@@ -188,18 +262,19 @@ function astEncryptStringsEdgetunnel(code) {
       typeof node.value?.raw === 'string'
     ) {
       const rawText = node.value.raw;
-      if (hasSensitiveKeyword(rawText)) {
+      let nextRaw = compactMarkupWhitespace(rawText);
+      if (hasSensitiveKeyword(nextRaw)) {
         SENSITIVE_KEYWORDS_RE.lastIndex = 0;
-        const replacedRaw = rawText.replace(SENSITIVE_KEYWORDS_RE, match => {
+        nextRaw = nextRaw.replace(SENSITIVE_KEYWORDS_RE, match => {
           return `\${${makeDecodeCall(match)}}`;
         });
-        if (replacedRaw !== rawText) {
-          replacements.push({
-            start: node.start,
-            end: node.end,
-            replacement: replacedRaw
-          });
-        }
+      }
+      if (nextRaw !== rawText) {
+        replacements.push({
+          start: node.start,
+          end: node.end,
+          replacement: nextRaw
+        });
       }
     }
 
@@ -339,7 +414,7 @@ function ${fnName}(_raw) {
       ecma: 2022,
       module: true,
       compress: {
-        passes: 2,
+        passes: 3,
         dead_code: true,
         drop_debugger: true,
         conditionals: true,

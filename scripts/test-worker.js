@@ -786,11 +786,14 @@ async function runTests() {
       !usersPanelHtml.includes('data-act="open-backup"'),
       'تب کاربران باید پروکسی تلگرام را به‌صورت دکمهٔ گرد کنار پریست‌ها داشته باشد و دکمهٔ بکاپ از آن حذف شده باشد'
     );
+    // CSS در بیلد فشرده می‌شود؛ مقایسه بدون حساسیت به فاصله انجام می‌شود تا
+    // همان قاعدهٔ استایل (سه تب هم‌اندازه) واقعاً بررسی شود.
+    const adminHtmlTight = authedAdminHtml.replace(/\s+/g, '');
     assert.ok(
       authedAdminHtml.includes('#backupModal .modal-card') &&
       authedAdminHtml.includes('#helpModal .help-card') &&
       authedAdminHtml.includes('#createModal .form-tabs') &&
-      authedAdminHtml.includes('grid-template-columns: repeat(3, minmax(0, 1fr))'),
+      adminHtmlTight.includes('grid-template-columns:repeat(3,minmax(0,1fr))'),
       'پنجره‌های بکاپ/راهنما باید استایل فشردهٔ موبایل و تب‌های هم‌اندازهٔ فریز داشته باشند'
     );
     console.log('  ✓ تست ۸ (حذف مسیرهای قدیمی پروکسی تلگرام و پاسخ API مدیریت پروکسی WEB): موفق');
