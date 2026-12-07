@@ -2851,6 +2851,9 @@ export async function generateUserNodesList(userOrConfig, workerHost, queryOverr
       cfg.p = resolved.proxies.join(',');
       cfg.egressCountry = countryFilter;
       egressCountrySource = resolved.source;
+      // نود کشوری فقط روی پورت TLS ساخته می‌شود: مسیر ProxyIP با SNI کار
+      // می‌کند و پورت ۸۰ نمی‌تواند واقعاً از کشور انتخابی خارج شود.
+      cfg.httpPorts = '';
     } else {
       // هیچ ProxyIP قابل‌اعتمادی برای این کشور نداریم؛ به‌جای نام‌گذاری
       // دروغین، تنظیم دستی p و نام کشور را حفظ می‌کنیم.

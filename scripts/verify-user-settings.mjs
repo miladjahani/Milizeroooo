@@ -41,9 +41,20 @@ globalThis.fetch = async (url) => {
 
 const { generateUserNodesList, parseOpenVpnList, buildOvpnVariant, resolveOvpnTuningPresets } = await import('../src/subscription/generator.js');
 const { generateClashConfig, generateSingboxConfig } = await import('../src/subscription/converters.js');
-const { CONFIG_DEFAULTS, MAX_SUB_NODE_COUNT, normalizePlacementValue, resolveProxyIpValue, sanitizeProxyTarget, encodeProxyTargetToken, decodeProxyTargetToken } = await import('../src/config/defaults.js');
+const { CONFIG_DEFAULTS, MAX_SUB_NODE_COUNT, PROXYIP_REGIONS, normalizePlacementValue, resolveProxyIpValue, sanitizeProxyTarget, encodeProxyTargetToken, decodeProxyTargetToken, countryProxyCandidates } = await import('../src/config/defaults.js');
 const { USER_PRESETS, buildRandomUserAddressMix } = await import('../src/config/presets.js');
 const { IP_POOL, IPV6_POOL, IP_POOL_COUNTRIES, IP_POOL_COUNTRY_NAMES, pickPoolIpsPerCountry } = await import('../src/config/ipPool.js');
+const { scannedProxiesFor } = await import('../src/config/proxyPool.js');
+
+// آیا این مقصد واقعاً از کشور خواسته‌شده خارج می‌شود؟ (پراکسی زندهٔ همان کشور
+// یا دامنهٔ رسمی ProxyIP همان کشور)
+const isRealCountryProxy = (cc, value) => {
+  const clean = String(value || '').toLowerCase();
+  const code = String(cc || '').toLowerCase();
+  if (!clean || !/^[a-z]{2}$/.test(code)) return false;
+  if (scannedProxiesFor(code.toUpperCase()).some(item => item.value.toLowerCase() === clean)) return true;
+  return clean.startsWith('proxyip.' + code + '.');
+};
 
 const WORKER = 'panel.example.com';
 const UUID = '351c9981-04b6-4103-aa4b-864aa9c01469';
@@ -166,7 +177,6 @@ check(
 
   // انتخاب کشور در پنل نباید مسیر را با «undefined:443» بسازد و خروجی هر نود
   // باید یک پراکسی واقعی همان کشور باشد.
-  const { scannedProxiesFor } = await import('../src/config/proxyPool.js');
   const trProxies = new Set(scannedProxiesFor('TR').map(item => item.value));
   const trNodes = await build({ sb: 'yes', proxyMode: 'manual_proxyip', proxyRegion: 'TR', p: '' }, { country: 'TR' });
   const trPaths = tlsOnly(trNodes).map(l => parseLink(l).searchParams.get('path') || '');
@@ -179,6 +189,26 @@ check(
     'نودهای TR به پراکسی واقعی ترکیه وصل می‌شوند',
     trPaths.length > 0 && trPaths.every(p => trProxies.has(proxyTargetFromPath(p))),
     trPaths.length ? proxyTargetFromPath(trPaths[0]) : 'empty'
+  );
+
+  // همان قاعده باید برای همهٔ لوکیشن‌های پنل برقرار باشد، نه فقط ترکیه.
+  const sampleLocations = ['DE', 'NL', 'JP', 'IE', 'AE', 'US'];
+  const wrongLocations = [];
+  for (const code of sampleLocations) {
+    const nodes = tlsOnly(await build({ sb: 'yes', proxyMode: 'manual_proxyip', proxyRegion: code, p: '' }, { country: code }));
+    const bad = nodes.filter(l => {
+      const path = parseLink(l).searchParams.get('path') || '';
+      return !path.includes('cc=' + code) || !isRealCountryProxy(code, proxyTargetFromPath(path));
+    });
+    const httpPort = nodes.filter(l => ['80', '8080', '8880'].includes(parseLink(l).port));
+    if (!nodes.length || bad.length || httpPort.length) {
+      wrongLocations.push(`${code}:${bad.length}/${nodes.length}${httpPort.length ? ' http' : ''}`);
+    }
+  }
+  check(
+    'هر کشور انتخابی نود خودش را با ProxyIP واقعی همان کشور می‌سازد',
+    wrongLocations.length === 0,
+    wrongLocations.join(' , ') || sampleLocations.join(',')
   );
 
   const autoColo = await build({ sb: 'yes', proxyMode: 'sync_placement', placement: 'auto', p: '' }, { colo: 'AMS' });
@@ -472,6 +502,22 @@ check(
   check(
     'ورکر توکن مسیر را به همان مقصد برمی‌گرداند',
     resolveProxyIpValue(encodeProxyTargetToken('89.45.45.144:443'), 'FRA') === '89.45.45.144:443'
+  );
+  const locationCodes = [...new Set(PROXYIP_REGIONS.filter(row => row.country).map(row => row.country))];
+  const badEgress = [];
+  for (const cc of locationCodes) {
+    const resolved = await resolveCountryEgressProxies(cc, {});
+    const candidates = countryProxyCandidates(cc);
+    if (!resolved.proxies.length || !resolved.proxies.every(value => isRealCountryProxy(cc, value))) {
+      badEgress.push(cc + ':' + (resolved.proxies.join('|') || 'empty'));
+    } else if (!candidates.length || !candidates.every(value => isRealCountryProxy(cc, value))) {
+      badEgress.push(cc + ':candidates');
+    }
+  }
+  check(
+    'همهٔ لوکیشن‌های پنل پراکسی واقعی همان کشور دارند',
+    badEgress.length === 0 && locationCodes.length >= 23,
+    badEgress.join(' , ') || locationCodes.length + ' کشور'
   );
   const trEgress = await resolveCountryEgressProxies('TR', {});
   check(

@@ -4,7 +4,7 @@
 // ============================================================================
 
 import { CF_EDGE_DOMAINS } from './edgeDomains.js';
-import { pickScannedProxy } from './proxyPool.js';
+import { pickScannedProxy, scannedProxiesFor } from './proxyPool.js';
 import {
   CFNEW_API_KEY_SALT,
   CFNEW_API_SECRET,
@@ -44,7 +44,7 @@ import {
 
 export const BRAND_NAME = 'miliconfig';
 export const BRAND_UPPER = 'MILICONFIG';
-export const VERSION = 'v3.20.2';
+export const VERSION = 'v3.20.3';
 export const DEFAULT_ADMIN_UUID = '351c9981-04b6-4103-aa4b-864aa9c91469';
 
 // سقف سخت تعداد نودهای هر ساب‌لینک؛ حالت خودکار هم بیشتر از این نود نمی‌سازد.
@@ -538,8 +538,8 @@ export const PROXYIP_REGIONS = [
   { code: 'KR', country: 'KR', flag: '🇰🇷', name: 'کره جنوبی', host: 'ProxyIP.KR.CMLiussss.net' },
   { code: 'HK', country: 'HK', flag: '🇭🇰', name: 'هنگ‌کنگ', host: 'ProxyIP.HK.CMLiussss.net' },
   { code: 'Oracle', country: '', flag: '☁️', name: 'دیتاسنتر اوراکل', host: 'ProxyIP.Oracle.CMLiussss.net' },
-  { code: 'DigitalOcean', country: '', flag: '🌊', name: 'دیجیتال‌اوشن', host: 'ProxyIP.DigitalOcean.CMLiussss.net' },
-  { code: 'Vultr', country: '', flag: '🦅', name: 'ولتر کلود', host: 'ProxyIP.Vultr.CMLiussss.net' },
+  // DigitalOcean و Vultr تست زندهٔ ProxyIP را رد کردند (دامنه به هیچ سروری
+  // وصل نمی‌شود)؛ حذف شدند تا لوکیشن مرده در پنل و ساب نباشد.
   { code: 'BPB', country: '', flag: '⚡', name: 'سرور پرسرعت', host: 'bpb.yousef.isegaro.com' }
 ];
 
@@ -766,6 +766,28 @@ export function sanitizeProxyTarget(value = '') {
   return host.includes(':') ? `[${host}]:${portNum}` : `${host}:${portNum}`;
 }
 
+// فهرست استاتیک و همیشه‌در‌دسترس مقصدهای واقعی یک کشور؛ ورکر در زمان اتصال
+// از همین فهرست برای تعویض پراکسیِ همان کشور استفاده می‌کند (بدون شبکه).
+export function countryProxyCandidates(cc = '', limit = 4) {
+  const code = String(cc || '').trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(code)) return [];
+  const out = [];
+  const seen = new Set();
+  const push = value => {
+    const clean = sanitizeProxyTarget(value);
+    if (!clean || seen.has(clean) || out.length >= limit) return;
+    seen.add(clean);
+    out.push(clean);
+  };
+  const row = PROXYIP_BY_COUNTRY.get(code);
+  // ردیف رسمی (وقتی زنده است) اول، بعد پراکسی‌های اسکن‌شدهٔ همان کشور.
+  if (row && !row.scanned) push(proxyIpHostForCode(row.code));
+  for (const item of scannedProxiesFor(code)) push(item.value);
+  if (row && row.scanned) push(proxyIpHostForCode(row.code));
+  if (!out.length && row) push(proxyIpHostForCode(row.code));
+  return out;
+}
+
 // پاسخ به proxyip=auto: Colo همان درخواست را می‌گیرد؛ اگر در محیط تست
 // request.cf نبود، FRA به‌عنوان پیش‌فرض امن استفاده می‌شود.
 export function resolveProxyIpValue(value = '', colo = '') {
@@ -862,8 +884,6 @@ export const FALLBACK_PROXY_IPS = [
   { domain: 'ProxyIP.FI.CMLiussss.net', region: 'FI', regionCode: 'FI', port: 443 },
   { domain: 'ProxyIP.GB.CMLiussss.net', region: 'GB', regionCode: 'GB', port: 443 },
   { domain: 'ProxyIP.Oracle.cmliussss.net', region: 'Oracle', regionCode: 'Oracle', port: 443 },
-  { domain: 'ProxyIP.DigitalOcean.CMLiussss.net', region: 'DigitalOcean', regionCode: 'DigitalOcean', port: 443 },
-  { domain: 'ProxyIP.Vultr.CMLiussss.net', region: 'Vultr', regionCode: 'Vultr', port: 443 },
   { domain: 'ProxyIP.Multacom.CMLiussss.net', region: 'Multacom', regionCode: 'Multacom', port: 443 }
 ];
 
