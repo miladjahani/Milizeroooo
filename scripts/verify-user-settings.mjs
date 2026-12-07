@@ -151,8 +151,9 @@ check(
   const autoColo = await build({ sb: 'yes', proxyMode: 'sync_placement', placement: 'auto', p: '' }, { colo: 'AMS' });
   const autoColoTls = tlsOnly(autoColo);
   check(
-    'Placement خودکار — Colo از request.cf.colo در Remark',
-    autoColoTls.length > 0 && autoColoTls.every(l => decodeURIComponent(String(l).split('#')[1] || '').includes('[Placement: AMS]'))
+    'Placement خودکار — کشور خروجی Colo (AMS → هلند) در نام نود',
+    autoColoTls.length > 0 && autoColoTls.every(l => decodeURIComponent(String(l).split('#')[1] || '').includes('هلند')),
+    decodeURIComponent(String(autoColoTls[0] || '').split('#')[1] || '')
   );
 
   const placementOff = await build({ sb: 'yes', placement: 'off', proxyMode: 'sync_placement', p: '' });
@@ -168,11 +169,10 @@ check(
   const placement = await build({ sb: 'yes', placement: 'manual_placement:FRA', proxyMode: 'sync_placement', p: '' });
   const placementTls = tlsOnly(placement);
   check(
-    'Placement دستی — ProxyIP کشور DE و Remark',
+    'Placement دستی — ProxyIP کشوری DE در مسیر و نام آلمان',
     placementTls.length > 0 &&
       placementTls.every(l => (parseLink(l).searchParams.get('path') || '').includes('proxyip=ProxyIP.DE.CMLiussss.net:443')) &&
-      placementTls.every(l => decodeURIComponent(String(l).split('#')[1] || '').includes('[Placement: FRA]')) &&
-      placementTls.every(l => decodeURIComponent(String(l).split('#')[1] || '').includes('🇩🇪 DE')),
+      placementTls.every(l => decodeURIComponent(String(l).split('#')[1] || '').includes('آلمان')),
     decodeURIComponent(String(placementTls[0] || '').split('#')[1] || '')
   );
 
@@ -481,6 +481,62 @@ check(
     'موتور، تعداد درخواستی کمتر از منابع را دقیقاً می‌سازد (بدون کف)',
     exact.length === 12,
     `${exact.length} نود`
+  );
+}
+
+// ۵) نام نودها در کلاینت‌ها: «نام کاربر | کشور | Mili پروتکل-پورت #شماره»
+{
+  const proxyUser = {
+    uuid: UUID,
+    username: 'ali',
+    config: {
+      ...base,
+      ev: 'yes', et: 'no', ex: 'no', es: 'no',
+      ports: '443', httpPorts: '80',
+      ena: 'no', epi: 'yes', yxby: 'no',
+      yx: '104.16.0.20:443#a,104.16.1.20:2053#b',
+      sb: 'yes', proxyMode: 'manual_proxyip', p: 'ProxyIP.DE.CMLiussss.net:443'
+    }
+  };
+  const named = await generateUserNodesList(proxyUser, WORKER, { uuid: UUID + '-names' });
+  const namesOf = list => list.map(l => decodeURIComponent(String(l).split('#')[1] || ''));
+  const names = namesOf(named);
+  check(
+    'نام نود: نام کاربر | کشور | Mili پروتکل-پورت #شماره',
+    names.length > 0 && names.every(n => /^ali \| .+ \| Mili .+#\d+$/.test(n)),
+    names[0]
+  );
+  check(
+    'نام همهٔ نودها یکتاست (کلاینت نودی را جایگزین نمی‌کند)',
+    new Set(names).size === names.length,
+    `${new Set(names).size}/${names.length}`
+  );
+  const vlessNames = names.filter(n => n.includes('VLS-'));
+  check(
+    'کشور نام از مسیر خروج (proxyip) می‌آید نه آی‌پی آدرس',
+    vlessNames.length > 0 && vlessNames.every(n => n.includes('آلمان')),
+    vlessNames[0]
+  );
+  const warpUser = {
+    uuid: UUID,
+    username: 'ali',
+    config: { ...base, ev: 'yes', et: 'no', ex: 'no', es: 'no', ports: '443', httpPorts: '80', warp: 'yes', warpCount: '2' }
+  };
+  const warpLinksNamed = namesOf(await generateUserNodesList(warpUser, WORKER, { uuid: UUID + '-names-warp' }))
+    .filter(n => n.includes('Mili WARP'));
+  const tr = await generateUserNodesList(proxyUser, WORKER, { uuid: UUID + '-names-tr', country: 'TR' });
+  const trNames = namesOf(tr);
+  check(
+    'نام نود با کشور خروجی انتخاب‌شده هم‌خوان است (TR)',
+    trNames.length > 0 && trNames.every(n => n.includes('ترکیه') && n.includes('ali |')),
+    trNames[0]
+  );
+
+  const warpNames = warpLinksNamed;
+  check(
+    'نام نودهای WARP هم شمارهٔ یکتا دارد',
+    warpNames.length > 0 && warpNames.every(n => /#\d+$/.test(n)),
+    warpNames[0] || '—'
   );
 }
 

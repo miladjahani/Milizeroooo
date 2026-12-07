@@ -3,6 +3,8 @@
 // محافظت در برابر Timing Attack، مسدودسازی SSRF و مخفی‌سازی SNI دامنه Pages در ایران
 // ============================================================================
 
+import { IP_POOL_COUNTRY_NAMES } from '../config/ipPool.js';
+
 const base64TextDecoder = new TextDecoder();
 export const sharedDecoder = new TextDecoder();
 
@@ -240,35 +242,66 @@ const NODE_PROTO_LABELS = {
   wireguard: 'WARP'
 };
 
-export function buildNodeDisplayName(meta = {}) {
+// نشانهٔ کوتاه هر پروتکل در نام نود کلاینت (کوتاه تا در نوار کلاینت کامل دیده شود)
+const NODE_PROTO_SHORT = {
+  vless: 'VLS',
+  trojan: 'TRJ',
+  xhttp: 'XH',
+  ss: 'SS',
+  shadowsocks: 'SS',
+  warp: 'WARP',
+  warp_pro: 'WPRO',
+  warp_ml: 'WML',
+  masque: 'MSQ',
+  wireguard: 'WG'
+};
+
+// نام کوتاه فارسی کشور برای نام نود؛ کد ناشناخته همان کد لاتین می‌شود.
+function shortCountryLabel(cc = '') {
+  const code = String(cc || '').trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(code)) return '';
+  const name = IP_POOL_COUNTRY_NAMES[code];
+  return name && name !== code ? name : code;
+}
+
+// نام نمایشی نود در کلاینت‌ها: «نام کاربر | کشور خروجی | Mili پروتکل-پورت #شماره»
+// کشور از مسیر نود (proxyip/ProxyIP) گرفته می‌شود نه از آی‌پی آدرس؛ پس نام با
+// خروجی واقعی نود یکی است. متغیر نام = پروتکل + پورت + شمارهٔ یکتا تا هیچ دو
+// نودی در کلاینت هم‌نام نشوند و کاربر بتواند بر اساس پورت/پروتکل انتخاب کند.
+export function buildNodeDisplayName(meta = {}, options = {}) {
   const protoKey = String(meta.proto || '').trim().toLowerCase();
   const protoLabel = NODE_PROTO_LABELS[protoKey] || (protoKey ? protoKey.toUpperCase() : 'Node');
+  const shortProto = NODE_PROTO_SHORT[protoKey] || protoLabel;
   const family = meta.family || addressFamilyLabel(meta.host);
   const cc = String(meta.cc || '').trim().toUpperCase();
-  // اگر مقصد ProxyIP مشخص باشد، پرچم/کد خروج همان مقصد در نام می‌آید؛
-  // این کار باعث می‌شود کاربر تفاوت نودهای چندکشوری را ببیند.
-  const proxyCc = String(meta.proxyCc || '').trim().toUpperCase();
+  // اولویت کشور: کشور خروجی مسیر (ProxyIP/تحریم‌شکن) و بعد کشور آدرس نود.
+  const proxyCc = String(meta.proxyCc || meta.egressCc || '').trim().toUpperCase();
   const displayCc = /^[A-Z]{2}$/.test(proxyCc) ? proxyCc : cc;
   const flag = countryFlag(displayCc);
-  const countryTag = displayCc ? (flag ? `${flag} ${displayCc}` : displayCc) : '🌐 CF';
-  const placement = String(meta.placementColo || '').trim().toUpperCase();
-  const parts = [countryTag];
-  if (/^[A-Z]{3}$/.test(placement)) parts.push(`[Placement: ${placement}]`);
-  parts.push(protoLabel);
-  if (family) parts.push(family);
-  if (meta.tls === false) parts.push('HTTP');
-  const proxyCode = String(meta.proxyCode || '').trim();
-  if (proxyCode) parts.push(`⇄ ${proxyCode}`);
-  else if (meta.proxy) parts.push('⇄ Proxy');
-  if (meta.mci) parts.push('MCI');
-  // نسخهٔ AmneziaWG روی نودهای WARP: AWG2 / AWG3
-  if (meta.awg) parts.push(`AWG${meta.awg}`);
-  return parts.join(' · ');
+  const countryName = shortCountryLabel(displayCc);
+  const countryTag = countryName
+    ? `${flag ? flag + ' ' : ''}${countryName}`
+    : '🌐 CF';
+
+  // بخش متغیر نام: پروتکل-پورت (+ نشانه‌های کوتاه لازم)
+  const port = parseInt(meta.port, 10) || 0;
+  let variant = shortProto + (port ? '-' + port : '');
+  if (meta.awg) variant += `-A${meta.awg}`;
+  if (family === 'IPv6') variant += '·v6';
+  else if (family === 'Domain') variant += '·dom';
+  if (meta.mci) variant += '·MCI';
+
+  const rawUser = String(options.username || meta.username || '').trim();
+  const user = rawUser.replace(/[|#\r\n]+/g, ' ').replace(/\s+/g, ' ').slice(0, 18).trim();
+  const index = parseInt(options.index, 10);
+  const brand = 'Mili';
+  const head = user ? `${user} | ${countryTag} | ${brand} ${variant}` : `${countryTag} | ${brand} ${variant}`;
+  return Number.isFinite(index) && index > 0 ? `${head} #${index}` : head;
 }
 
 // اعمال نام گویا + شمارهٔ یکتا و محدودیت تعداد نودهای ساب‌لینک کاربر
 // ورودی می‌تواند شیء { link, meta } یا لینک خام باشد.
-export function finalizeMiliSubscriptionLinks(entries = [], subNodeCount = 0) {
+export function finalizeMiliSubscriptionLinks(entries = [], subNodeCount = 0, options = {}) {
   if (!Array.isArray(entries) || entries.length === 0) return [];
   const prepared = entries.map((entry, idx) => {
     const raw = typeof entry === 'string' ? entry : String(entry?.link || '');
@@ -317,7 +350,14 @@ export function finalizeMiliSubscriptionLinks(entries = [], subNodeCount = 0) {
   }
   const sliced = Number.isFinite(limit) && limit > 0 ? selected.slice(0, limit) : selected;
   return sliced.map((item, idx) => {
-    const nodeName = `${buildNodeDisplayName(item.meta)} · #${idx + 1}`;
+    // پورت از خود لینک خوانده می‌شود تا دور زدن سازنده‌های مختلف گران نشود؛
+    // format: ...@host:port در vless/trojan/xhttp/ss
+    const portMatch = item.base.match(/@\[[^\]]+\]:(\d{1,5})|@[^:@/]+:(\d{1,5})/);
+    const port = portMatch ? parseInt(portMatch[1] || portMatch[2], 10) : 0;
+    const nodeName = buildNodeDisplayName(
+      { ...item.meta, port, username: options.username },
+      { username: options.username, index: idx + 1 }
+    );
     return `${item.base}#${encodeURIComponent(nodeName)}`;
   });
 }

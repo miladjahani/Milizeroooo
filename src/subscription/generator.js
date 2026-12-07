@@ -2167,25 +2167,25 @@ export async function buildWarpFamilyLinks(cfg = {}, options = {}) {
       : WARP_OBF_PROFILES.filter(profile => profile.id === obfMode);
 
   if (wantWarp) {
-    links.push(buildWireguardLink(profiled({ awgv, seed: `warp:${awgv}` }), buildNodeDisplayName({ proto: 'warp', family: 'WireGuard', awg: awgv })));
+    links.push(buildWireguardLink(profiled({ awgv, seed: `warp:${awgv}` }), buildNodeDisplayName({ proto: 'warp', family: 'WireGuard', awg: awgv }, { username: options.username })));
     // همان اندپوینت با سطوح مختلف مبهم‌سازی (AWG1 junk / AWG2 / AWG3 / stealth)
     for (const obf of obfProfiles) {
       links.push(buildWireguardLink(
         profiled({ awgv: obf.awgv, mtu: mtu || obf.mtu, dns: dns || obf.dns, seed: `warp:obf:${obf.id}` }),
-        `${buildNodeDisplayName({ proto: 'warp', family: 'WireGuard', awg: obf.awgv })} · OBF ${obf.id.toUpperCase()}`
+        `${buildNodeDisplayName({ proto: 'warp', family: 'WireGuard', awg: obf.awgv }, { username: options.username })} · OBF ${obf.id.toUpperCase()}`
       ));
     }
   }
   if (wantPro) {
     // بدون لایسنس هم ساخته می‌شود (کلید رایگان) تا کاربر هیچ تنظیمی لازم نداشته باشد
-    links.push(buildWireguardLink(profiled({ awgv, seed: `warp_pro:${awgv}` }), buildNodeDisplayName({ proto: 'warp_pro', family: 'WireGuard', awg: awgv })));
+    links.push(buildWireguardLink(profiled({ awgv, seed: `warp_pro:${awgv}` }), buildNodeDisplayName({ proto: 'warp_pro', family: 'WireGuard', awg: awgv }, { username: options.username })));
   }
   if (wantMl) {
     const endpoints = parseWarpEndpointList(cfg.warpEndpoint, cfg.warpCount, cfg.warpFamily, String(cfg.wk || BRAND_NAME));
     endpoints.forEach((endpoint, idx) => {
       const label = String(endpoint.label || '').trim().toUpperCase();
       const meta = { proto: 'warp_ml', family: 'WireGuard', cc: /^[A-Z]{2}$/.test(label) ? label : '', awg: awgv };
-      const name = `${buildNodeDisplayName(meta)} · ${label || 'EP'}-${idx + 1}`;
+      const name = `${buildNodeDisplayName(meta, { username: options.username })} · ${label || 'EP'}-${idx + 1}`;
       links.push(buildWireguardLink(
         profiled({ server: endpoint.host, port: endpoint.port, awgv, seed: `warp_ml:${endpoint.host}:${endpoint.port}:${awgv}` }),
         name
@@ -3130,7 +3130,9 @@ export async function generateUserNodesList(userOrConfig, workerHost, queryOverr
   const rotatedLinks = rotateIpListByTimeBucket(balancedEntries, cfg.ipRotation || 'off');
 
   // اعمال نام گویا (کشور/نوع نود/خانوادهٔ آدرس) + برش نهایی روی تعداد هدف
-  const finalized = finalizeMiliSubscriptionLinks(rotatedLinks, nodeTarget || 0);
+  const finalized = finalizeMiliSubscriptionLinks(rotatedLinks, nodeTarget || 0, {
+    username: userOrConfig?.username || userOrConfig?.name || ''
+  });
 
   // خانوادهٔ WARP (WARP / WARP PRO / WARP چندلوکیشن) در انتهای ساب‌لینک با نام اختصاصی خودش
   const warpAllowed = !protoFilter || protoFilter === 'warp' || protoFilter === 'wireguard';
@@ -3143,22 +3145,31 @@ export async function generateUserNodesList(userOrConfig, workerHost, queryOverr
   // در حالت آی‌پی ثابت، نودهای WARP هم ساخته نمی‌شوند تا هیچ نودی با آی‌پی/کشور
   // متفاوت در کلاینت نباشد و قول «آی‌پی ثابت» واقعاً حفظ شود.
   const warpLinks = warpAllowed && !domainMode && !ipv6Mode && !fixedIpMode && !egressCountryMode && !nowarp
-    ? await buildWarpFamilyLinks(cfg, { always: false })
+    ? await buildWarpFamilyLinks(cfg, { always: false, username: userOrConfig?.username || userOrConfig?.name || '' })
     : [];
 
   // ساب‌لینک فقط نود واقعی دارد: نودهای «اطلاع‌رسانی» با آدرس 127.0.0.1 در کلاینت
   // کار نمی‌کردند و کاربر فکر می‌کرد نود خراب است؛ دیگر تزریق نمی‌شوند.
   // WARP هم مثل بقیهٔ نودها داخل همان بودجهٔ تعداد هدف می‌نشیند تا ساب
   // بهینه بماند؛ فقط در صورت کمبود جا، جای WARP در انتها حفظ می‌شود.
-  const combined = [...finalized, ...warpLinks];
+  // نودهای WARP هم شمارهٔ یکتای خودشان را می‌گیرند (بعد از نودهای اصلی)
+  // تا در کلاینت با نامی تکراری جایگزین هم نشوند.
+  const numberedWarpLinks = warpLinks.map((link, i) => {
+    const hashIdx = String(link).indexOf('#');
+    if (hashIdx < 0) return link;
+    const name = decodeURIComponent(String(link).slice(hashIdx + 1));
+    if (/#\d+$/.test(name)) return link;
+    return String(link).slice(0, hashIdx) + '#' + encodeURIComponent(name + ' #' + (finalized.length + i + 1));
+  });
+  const combined = [...finalized, ...numberedWarpLinks];
   const combinedLimit = nodeTarget
     ? nodeTarget
     : Math.min(MAX_SUB_NODE_COUNT, combined.length);
   const result = combined.length <= combinedLimit
     ? combined
     : [
-        ...finalized.slice(0, Math.max(0, combinedLimit - warpLinks.length)),
-        ...warpLinks
+        ...finalized.slice(0, Math.max(0, combinedLimit - numberedWarpLinks.length)),
+        ...numberedWarpLinks
       ].slice(0, combinedLimit);
   rememberNodes(cachedKey, result);
   return result;
