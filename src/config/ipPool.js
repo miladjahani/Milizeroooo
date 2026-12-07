@@ -1,8 +1,12 @@
 // ============================================================================
-// استخر آی‌پی اختصاصی miliconfig — 696 آی‌پی در 21 کشور
+// استخر آی‌پی اختصاصی miliconfig
 // هر خط: آی‌پی|کد کشور (دادهٔ ثابت و قابل ویرایش؛ همین فایل منبع سابِ /ips است)
 // کشورها با نمونه‌گیری جغرافیایی هنگام ساخت فهرست تعیین شده‌اند.
+// آی‌پی‌های زندهٔ اسکنر (proxyPool.js) هم در پایان همین فایل به استخر اضافه
+// می‌شوند تا دکمهٔ «آی‌پی تصادفی» از آخرین آدرس‌های هر کشور تغذیه شود.
 // ============================================================================
+
+import { SCANNED_IP_POOL } from './proxyPool.js';
 
 const IP_POOL_RAW = `
 3.29.240.49|AE
@@ -841,13 +845,32 @@ export const IP_POOL_COUNTRY_NAMES = {
   "HK": "HK",
   "LT": "لیتوانی",
   "RU": "روسیه",
-  "TH": "تایلند"
+  "TH": "تایلند",
+  "AU": "استرالیا",
+  "CA": "کانادا",
+  "ES": "اسپانیا",
+  "IE": "ایرلند",
+  "IN": "هند",
+  "JP": "ژاپن",
+  "KR": "کره جنوبی",
+  "LV": "لتونی",
+  "PL": "لهستان"
 };
 
-export const IP_POOL = IP_POOL_RAW.trim().split('\n').filter(Boolean).map(line => {
+const IP_POOL_BASE = IP_POOL_RAW.trim().split('\n').filter(Boolean).map(line => {
   const [ip, cc] = line.split('|');
   return { ip: ip.trim(), cc: (cc || '??').trim() };
 });
+
+// ادغام آی‌پی‌های اسکن‌شده با استخر پایه؛ هر آی‌پی فقط یک بار و با کشور خودش.
+const IP_POOL_SEEN = new Set(IP_POOL_BASE.map(item => item.ip));
+const IP_POOL_LIVE = SCANNED_IP_POOL.filter(item => {
+  if (!item.ip || IP_POOL_SEEN.has(item.ip)) return false;
+  IP_POOL_SEEN.add(item.ip);
+  return true;
+});
+
+export const IP_POOL = [...IP_POOL_BASE, ...IP_POOL_LIVE];
 
 export const IP_POOL_SIZE = IP_POOL.length;
 

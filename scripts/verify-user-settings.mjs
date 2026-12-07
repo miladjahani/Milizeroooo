@@ -401,6 +401,32 @@ check(
   check('OpenVPN هر سه پروفایل خروجی', allTuning.length === 3 && new Set(allTuning).size === 3);
 }
 
+// ——— استخر آی‌پی و پراکسی‌های اسکن‌شده (miliscanner) ———
+{
+  const scanned = await import('../src/config/proxyPool.js');
+  const poolMod = await import('../src/config/ipPool.js');
+  const { proxyIpHostForCode } = await import('../src/config/defaults.js');
+  const { resolveSanctionsProxy, resolveCountryEgressProxies } = await import('../src/subscription/generator.js');
+
+  check('فهرست پراکسی اسکن‌شده بارگذاری شد', scanned.SCANNED_PROXIES.length > 3000 && Object.keys(scanned.SCANNED_COUNTRY_COUNTS).length >= 19,
+    scanned.SCANNED_PROXIES.length + ' proxy');
+  check('آی‌پی اسکن‌شده به استخر تصادفی اضافه شد', poolMod.IP_POOL.length > 3700 && poolMod.IP_POOL.some(item => item.cc === 'PL'));
+  check('نام کشورهای تازه در پنل', poolMod.poolCountryName('PL') === 'لهستان' && poolMod.poolCountryName('ES') === 'اسپانیا');
+
+  const plPool = poolMod.pickPoolIps(5, 'PL');
+  check('آی‌پی تصادفی فقط از کشور خواسته‌شده', plPool.length === 5 && plPool.every(item => item.cc === 'PL'));
+
+  const plSanction = resolveSanctionsProxy({ region: 'PL' }, 'u1');
+  check('تحریم‌شکن PL از پراکسی زندهٔ همان کشور', scanned.scannedProxiesFor('PL').some(item => item.value === plSanction), plSanction);
+
+  const trHost = proxyIpHostForCode('TR');
+  check('ترکیه به دامنهٔ مرده وصل نیست', !!trHost && !/CMLiussss/i.test(trHost) && /:\d+$/.test(trHost), trHost);
+  check('کشور تازهٔ AU دامنهٔ زندهٔ رسمی دارد', /^ProxyIP\.AU\.CMLiussss\.net:\d+$/.test(proxyIpHostForCode('AU')));
+
+  const esEgress = await resolveCountryEgressProxies('ES', {});
+  check('خروجی کشور ES از پراکسی واقعی است', esEgress.proxies.length > 0 && scanned.scannedProxiesFor('ES').some(item => esEgress.proxies.includes(item.value)));
+}
+
 const failed = results.filter(r => !r.pass);
 console.log(`\n${results.length - failed.length}/${results.length} PASS`);
 globalThis.fetch = realFetch;

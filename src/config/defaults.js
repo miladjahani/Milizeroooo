@@ -4,6 +4,7 @@
 // ============================================================================
 
 import { CF_EDGE_DOMAINS } from './edgeDomains.js';
+import { pickScannedProxy } from './proxyPool.js';
 import {
   CFNEW_API_KEY_SALT,
   CFNEW_API_SECRET,
@@ -43,7 +44,7 @@ import {
 
 export const BRAND_NAME = 'miliconfig';
 export const BRAND_UPPER = 'MILICONFIG';
-export const VERSION = 'v3.16.0';
+export const VERSION = 'v3.16.1';
 export const DEFAULT_ADMIN_UUID = '351c9981-04b6-4103-aa4b-864aa9c91469';
 
 // سقف سخت تعداد نودهای هر ساب‌لینک؛ حالت خودکار هم بیشتر از این نود نمی‌سازد.
@@ -537,6 +538,42 @@ export const PROXYIP_REGIONS = [
   { code: 'BPB', country: '', flag: '⚡', name: 'سرور پرسرعت', host: 'bpb.yousef.isegaro.com' }
 ];
 
+// — کشورهایی که دامنهٔ رسمی ProxyIP برایشان زنده است ولی در فهرست بالا نبودند
+// (با DNS تأیید شده‌اند)؛ بدون این ردیف‌ها Placement آن کشورها بی‌صدا به DE می‌رفت.
+const PROXYIP_EXTRA_LIVE = [
+  { code: 'AU', country: 'AU', flag: '🇦🇺', name: 'استرالیا' },
+  { code: 'BR', country: 'BR', flag: '🇧🇷', name: 'برزیل' },
+  { code: 'IN', country: 'IN', flag: '🇮🇳', name: 'هند' },
+  { code: 'RU', country: 'RU', flag: '🇷🇺', name: 'روسیه' },
+  { code: 'LV', country: 'LV', flag: '🇱🇻', name: 'لتونی' }
+];
+for (const item of PROXYIP_EXTRA_LIVE) {
+  if (PROXYIP_REGIONS.some(row => row.code.toLowerCase() === item.code.toLowerCase())) continue;
+  PROXYIP_REGIONS.push({ ...item, host: `ProxyIP.${item.code}.CMLiussss.net` });
+}
+
+// — کشورهایی که دامنهٔ رسمی ProxyIP ندارند یا دامنه‌شان مرده است (ES/IE/TR/AE):
+// خروجی واقعی همان کشور از پراکسی زندهٔ اسکن‌شده گرفته می‌شود تا برچسب کشور
+// هرگز دروغ نباشد. اگر اسکنر برای آن کشور چیزی نداشته باشد، ردیف دست‌نخورده می‌ماند.
+const PROXYIP_SCANNED_ONLY = [
+  { code: 'ES', country: 'ES', flag: '🇪🇸', name: 'اسپانیا' },
+  { code: 'IE', country: 'IE', flag: '🇮🇪', name: 'ایرلند' },
+  { code: 'TR', country: 'TR', flag: '🇹🇷', name: 'ترکیه' },
+  { code: 'AE', country: 'AE', flag: '🇦🇪', name: 'امارات' }
+];
+for (const item of PROXYIP_SCANNED_ONLY) {
+  const live = pickScannedProxy(item.country, item.code);
+  if (!live) continue;
+  const row = PROXYIP_REGIONS.find(entry => entry.code.toLowerCase() === item.code.toLowerCase());
+  if (row) {
+    row.host = live.host;
+    row.port = live.port;
+    row.scanned = true;
+  } else {
+    PROXYIP_REGIONS.push({ ...item, host: live.host, port: live.port, scanned: true });
+  }
+}
+
 export const DEFAULT_PROXYIP_REGION = 'DE';
 const PROXYIP_BY_COUNTRY = new Map();
 for (const item of PROXYIP_REGIONS) {
@@ -644,7 +681,11 @@ export function normalizeProxyMultiRegions(value = '') {
 
 export function proxyIpHostForCode(code = '') {
   const item = getProxyIpRegion(code);
-  return item ? `${item.host}:443` : '';
+  if (!item) return '';
+  // ردیف‌های اسکن‌شده پورت خودشان را دارند (443/2053/2083/8443/…) و پورت
+  // نباید به 443 تحمیل شود، وگرنه پراکسی واقعی پاسخ نمی‌دهد.
+  const port = Number(item.port) || 443;
+  return `${item.host}:${port}`;
 }
 
 // پاسخ به proxyip=auto: Colo همان درخواست را می‌گیرد؛ اگر در محیط تست

@@ -3,6 +3,7 @@
 // و اعمال دقیق تنظیمات هر کاربر + محدودیت تعداد نودها در ساب (subNodeCount)
 // ============================================================================
 
+import { pickScannedProxy, scannedProxiesFor } from '../config/proxyPool.js';
 import {
   BRAND_NAME,
   CF_EDGE_DOMAINS,
@@ -2448,6 +2449,12 @@ export function resolveSanctionsProxy(cfg = {}, seed = '') {
   if (explicit.length) {
     return seed ? explicit[stableAddressSeed(String(seed) + '-p') % explicit.length] : explicit[0];
   }
+  // اولویت تحریم‌شکن: پراکسی زندهٔ اسکن‌شدهٔ همان کشور (خروجی واقعی)، بعد دامنهٔ رسمی.
+  const wantedRegion = String(cfg.region || cfg.sbRegion || 'DE').trim().toUpperCase();
+  const wantedRow = getProxyIpRegion(wantedRegion);
+  const wantedCc = (wantedRow && wantedRow.country) ? String(wantedRow.country).toUpperCase() : wantedRegion;
+  const scanned = pickScannedProxy(wantedCc, seed || 'sb');
+  if (scanned) return scanned.value;
   const pool = Array.isArray(FALLBACK_PROXY_IPS) ? FALLBACK_PROXY_IPS : [];
   if (!pool.length) return '';
   const wanted = String(cfg.region || cfg.sbRegion || 'DE').trim().toUpperCase();
@@ -2559,9 +2566,12 @@ export async function resolveCountryEgressProxies(code = '', cfg = {}) {
   // حتی اگر منبع کشوری در دسترس نباشد، یک دامنهٔ ProxyIP با همان کد کشور
   // ساخته می‌شود تا خروجی همهٔ نودها در یک کشور بماند و برچسب کشور دروغین نشود.
   const generic = `ProxyIP.${cc}.CMLiussss.net:443`;
+  // پراکسی‌های زندهٔ همان کشور از فهرست اسکنر؛ برای کشورهایی که دامنهٔ رسمی
+  // ندارند (ES/IE/TR/AE) این‌ها تنها مسیر واقعی به خروجی همان کشورند.
+  const scanned = scannedProxiesFor(cc).slice(0, 3).map(item => item.value);
   const proxies = [];
   const seen = new Set();
-  for (const value of [...dynamic, staticHost, generic]) {
+  for (const value of [...dynamic, staticHost, ...scanned, generic]) {
     if (!value || seen.has(value)) continue;
     seen.add(value);
     proxies.push(value);
@@ -2570,7 +2580,7 @@ export async function resolveCountryEgressProxies(code = '', cfg = {}) {
   return {
     code: cc,
     proxies,
-    source: dynamic.length ? 'nexus' : staticHost ? 'cfnew' : proxies.length ? 'cfnew-generic' : 'none'
+    source: dynamic.length ? 'nexus' : staticHost ? 'cfnew' : scanned.length ? 'scanned' : proxies.length ? 'cfnew-generic' : 'none'
   };
 }
 
