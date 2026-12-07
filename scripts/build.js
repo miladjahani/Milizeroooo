@@ -17,7 +17,6 @@ const MODULE_ORDER = [
   'src/config/edgeDomains.js',
   'src/config/sources.js',
   'src/config/ipPool.js',
-  'src/config/domainPool.js',
   'src/config/defaults.js',
   'src/config/presets.js',
   'src/ui/pwaIconsData.js',
@@ -31,6 +30,7 @@ const MODULE_ORDER = [
   'src/db/d1.js',
   'src/subscription/converters.js',
   'src/subscription/generator.js',
+  'src/subscription/masqueBundle.js',
   'src/telegram/webProxy.js',
   'src/core/runtime.js',
   'src/api/handlers.js',
@@ -109,26 +109,6 @@ async function buildAll() {
     const isEntry = relPath === 'src/index.js';
     const cleaned = stripLocalImportsAndExports(raw, isEntry);
     chunks.push(`// --- MODULE: ${relPath} ---\n${cleaned}\n`);
-  }
-
-  // گارد: اسکریپت‌های درون‌خطی پنل مدیریت باید از نظر نحوی معتبر باشند؛
-  // یک بک‌اسلش گم‌شده در template literal کل پنل را با SyntaxError سفید می‌کند.
-  {
-    const acornMod = await import('acorn');
-    const acorn = acornMod.default || acornMod;
-    const { renderAdminDashboardHtml } = await import('../src/ui/adminHtml.js');
-    const renderedHtml = renderAdminDashboardHtml({});
-    const scriptRe = /<script\b[^>]*>([\s\S]*?)<\/script>/gi;
-    let match;
-    let index = 0;
-    while ((match = scriptRe.exec(renderedHtml))) {
-      index += 1;
-      try {
-        acorn.parse(match[1], { ecmaVersion: 'latest' });
-      } catch (err) {
-        throw new Error(`اسکریپت درون‌خطی پنل (#${index}) نامعتبر است: ${err.message}`);
-      }
-    }
   }
 
   const rawBundle = chunks.join('\n');

@@ -693,9 +693,8 @@ export function generateSingboxConfig(links, options = {}) {
       out.method = n.cipher || 'none';
       out.password = n.password;
       // در sing-box تنظیمات WS/TLS شادوساکس داخل plugin_opts می‌رود
-      const ssOpts = [];
+      const ssOpts = ['mode=websocket', `host=${n.host || n.sni || n.server}`, `path=${n.path || '/'}`];
       if (n.tls) ssOpts.push('tls');
-      ssOpts.push('mode=websocket', `host=${n.host || n.sni || n.server}`, `path=${n.path || '/'}`);
       out.plugin = 'v2ray-plugin';
       out.plugin_opts = ssOpts.join(';');
     }

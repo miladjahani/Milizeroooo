@@ -12,9 +12,6 @@
 
 const RAW = 'https://raw.githubusercontent.com/';
 const raw = path => RAW + path;
-// مخزن آینهٔ عمومی لبه (دامنه/IP/EIP/پروکسی)؛ بالا تعریف می‌شود تا فهرست‌های
-// با بازده بالا و رجیستری اسکنر هم بتوانند از آن استفاده کنند.
-const EDGE_MIRROR_BASE = 'https://raw.githubusercontent.com/panel-zeus/Z-E-U-S/main/';
 
 // نوع فید:
 //   socks5 → همهٔ خطوط پروکسی SOCKS5 هستند
@@ -116,6 +113,7 @@ const HTTP_FEEDS = [
   'Zaeem20/FREE_PROXIES_LIST/master/http.txt',
   'Zaeem20/FREE_PROXIES_LIST/master/https.txt',
   'Anonym0usWork1221/Free-Proxies/main/proxy_files/http_proxies.txt',
+  'Anonym0usWork1221/Free-Proxies/main/proxy_files/https_proxies.txt',
   'dpangestuw/Free-Proxy/main/http_proxies.txt',
   'Tsprnay/Proxy-lists/master/proxies/http.txt',
   'Tsprnay/Proxy-lists/master/proxies/https.txt',
@@ -171,10 +169,7 @@ export const HIGH_YIELD_PROXY_SOURCES = [
   'proxygenerator1/ProxyGenerator/main/MostStable/http.txt',
   'monosans/proxy-list/main/proxies/http.txt',
   'zloi-user/hideip.me/main/http.txt'
-].map(raw).concat([
-  // فهرست تازهٔ مخزن آینه (socks5:// و http:// در یک فایل) — بالاترین بازده
-  EDGE_MIRROR_BASE + 'proxy/ALL.txt'
-]);
+].map(raw);
 
 // ---------------------------------------------------------------------------
 // فیدهای کشوری
@@ -216,6 +211,8 @@ export const COUNTRY_META = {
 // ech_dom.txt (دامنه‌های دارای ECH)، proxy/<CC>.txt (پروکسی هر کشور) و
 // proxy_vip/<CC>.txt (پروکسی VIP هر کشور، فهرستش در vip-list).
 // ============================================================================
+const EDGE_MIRROR_BASE = 'https://raw.githubusercontent.com/panel-zeus/Z-E-U-S/main/';
+
 export const EDGE_MIRROR_SOURCES = {
   ipv4: EDGE_MIRROR_BASE + 'ips.txt',
   ipv6: EDGE_MIRROR_BASE + 'ip6.txt',
@@ -228,15 +225,10 @@ export const EDGE_MIRROR_SOURCES = {
   vipCountry: code => EDGE_MIRROR_BASE + `proxy_vip/${String(code).toUpperCase()}.txt`
 };
 
-// فقط این کشورها فایل proxy_vip دارند (بقیه ۴۰۴ هستند).
-// فهرست با موجودی واقعی مخزن آینه همگام شده است: ۶۲ کشور زیر فایل VIP دارند.
+// فقط این کشورها فایل proxy_vip دارند (بقیه ۴۰۴ هستند)
 export const EDGE_VIP_COUNTRIES = [
-  'AD', 'AE', 'AL', 'AM', 'AT', 'AU', 'AZ', 'BE', 'BG', 'BR', 'BZ', 'CA',
-  'CH', 'CN', 'CO', 'CR', 'CU', 'DE', 'DK', 'EE', 'EG', 'ES', 'FI', 'FR',
-  'GB', 'GL', 'GR', 'HK', 'HR', 'HT', 'ID', 'IE', 'IL', 'IN', 'IQ', 'IT',
-  'JM', 'JP', 'KR', 'KW', 'MC', 'MD', 'MM', 'MN', 'MX', 'MY', 'NL', 'NO',
-  'NZ', 'PA', 'PL', 'PR', 'QA', 'RO', 'RU', 'SE', 'SG', 'TH', 'TR', 'UA',
-  'US', 'VE'
+  'AD', 'AL', 'CA', 'DE', 'FI', 'FR', 'GB', 'IT', 'MC', 'MX',
+  'NL', 'NO', 'RO', 'SE', 'TH', 'TR', 'US'
 ];
 const vipFeed = code => raw(`panel-zeus/Z-E-U-S/main/proxy_vip/${code}.txt`);
 const proxyFeed = code => raw(`panel-zeus/Z-E-U-S/main/proxy/${code}.txt`);
@@ -246,10 +238,10 @@ const proxyFeed = code => raw(`panel-zeus/Z-E-U-S/main/proxy/${code}.txt`);
 const COUNTRY_FEED_AVAILABILITY = {
   clearSocks: new Set('CA DE GB IT NL US FR FI SG RU CN KR VN IN'.split(' ')),
   clearHttp: new Set('DE GB NL TH TR US UZ FR RU SG CN KR VN BR IN'.split(' ')),
-  scrapeSocks: new Set('CA DE GB LV NL SE TH US FR FI RU SG CN KR VN UA IN BR'.split(' ')),
-  scrapeHttp: new Set('BG CA DE GB IT KZ NL TH SE US TR UZ FR RU SG CN KR UA VN BR IN'.split(' ')),
-  trioSocks: new Set('BG CA DE GB NL SE US FI FR SG RU CN KR CH VN UA BR IN RS SK'.split(' ')),
-  trioHttp: new Set('AE CA GB DE IT NL NO SE TH TR US UZ FI FR RU SG CN CH KR UA VN BR IN RS'.split(' '))
+  scrapeSocks: new Set('AE CA DE GB IT LV NL SE TH US FR FI RU SG CN KR VN UA IN BR'.split(' ')),
+  scrapeHttp: new Set('AE BG CA DE GB IT KZ NL TH SE US TR UZ FI FR RU SG CH CN KR UA VN BR IN'.split(' ')),
+  trioSocks: new Set('AE BG CA DE GB IT NL SE TH US FI FR SG RU CN KR CH VN UA BR IN RS SK'.split(' ')),
+  trioHttp: new Set('AE CA GB DE IT KZ NL NO SE TH TR US UZ FI FR RU SG CN CH KR UA VN BR IN RS'.split(' '))
 };
 
 // منابع کشوری هر کد کشور: هر کد از چند مخزن مستقل تغذیه می‌شود تا ۴۰۴ شدن یک
@@ -307,7 +299,6 @@ export const RESIDENTIAL_SOURCES = [];
 // رجیستری یکپارچه فیدها — همین فهرست در /api/scanner/sources هم برگردانده می‌شود
 // ---------------------------------------------------------------------------
 export const PROXY_FEED_REGISTRY = [
-  { url: EDGE_MIRROR_BASE + 'proxy/ALL.txt', kind: 'mixed', scope: 'global' },
   ...SOCKS5_FEEDS.map(path => ({ url: raw(path), kind: 'socks5', scope: 'global' })),
   ...HTTP_FEEDS.map(path => ({ url: raw(path), kind: 'http', scope: 'global' })),
   ...MIXED_FEEDS.map(path => ({ url: raw(path), kind: 'mixed', scope: 'global' })),
@@ -368,22 +359,12 @@ export const DOMAIN_CANDIDATE_SOURCES = [
 ];
 
 // Proxy-IP های آمادهٔ عبور از کلادفلر (BPB-style) — لیست خودبه‌روز
-// فهرست تازهٔ مخزن آینه اول می‌آید (خطوط socks5://ip:port و http://ip:port)
-// و فیدهای IPDB به‌عنوان پشتیبان می‌مانند؛ اسکنر هر دو قالب را می‌خواند.
 export const PROXY_IP_SOURCES = [
-  EDGE_MIRROR_BASE + 'proxy/ALL.txt',
   'https://raw.githubusercontent.com/ymyuuu/IPDB/main/BestProxy/bestproxy.txt',
   'https://raw.githubusercontent.com/ymyuuu/IPDB/main/BestProxy/bestproxy&country.txt',
-  'https://raw.githubusercontent.com/ymyuuu/IPDB/main/proxy.txt'
+  'https://raw.githubusercontent.com/ymyuuu/IPDB/main/proxy.txt',
+  'https://raw.githubusercontent.com/panel-zeus/Z-E-U-S/main/proxy/ALL.txt'
 ];
-
-// پروکسی‌های تفکیک‌شدهٔ کشوری مخزن آینه (proxy/CC.txt و proxy_vip/CC.txt).
-// همین آدرس‌ها در buildCountryFeeds و رجیستری اسکنر هم استفاده می‌شوند.
-export const PROXY_IP_COUNTRY_SOURCES = (() => {
-  const map = {};
-  for (const cc of EDGE_VIP_COUNTRIES) map[cc] = [vipFeed(cc), proxyFeed(cc)];
-  return map;
-})();
 
 // ============================================================================
 // منابع ترجیحی داخلی لبهٔ کلادفلر، برای وقتی که هیچ تنظیمی نشده است
@@ -490,8 +471,7 @@ export const CFNEW_DOMAIN_SOURCES = [
   EDGE_MIRROR_BASE + 'ech_dom.txt'
 ];
 
-// ProxyIP های آماده (备用地址 cfnew + فیدهای VIP مخزن آینه)
-// فهرست تازه اول می‌آید تا خروجی اسکنر با آخرین دادهٔ مخزن همگام باشد.
+// ProxyIP های آماده (备用地址 cfnew + فیدهای VIP خود Z-E-U-S)
 export const CFNEW_PROXYIP_SOURCES = [
   EDGE_MIRROR_BASE + 'proxy/ALL.txt',
   'https://raw.githubusercontent.com/ymyuuu/IPDB/main/BestProxy/bestproxy.txt',

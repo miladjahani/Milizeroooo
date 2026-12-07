@@ -60,11 +60,9 @@ import {
   normalizeNodeHost,
   parseAddressAndPort
 } from '../core/utils.js';
-import { EDGE_VIP_COUNTRIES, NEXUS_COUNTRY_PROXY_BASE, NEXUS_IPV4_SOURCES } from '../config/sources.js';
-import { IPV6_POOL, IP_POOL } from '../config/ipPool.js';
-import { DOMAIN_POOL } from '../config/domainPool.js';
+import { NEXUS_COUNTRY_PROXY_BASE, NEXUS_IPV4_SOURCES } from '../config/sources.js';
 import { verifyCountryProxies } from '../core/proxyGeo.js';
-import { loadCountryProxyPool, loadGlobalConfig, saveCountryProxyPool } from '../db/d1.js';
+import { loadGlobalConfig } from '../db/d1.js';
 import { getEdgePool, pickFromPool } from '../core/edgePool.js';
 import {
   generateClashConfig,
@@ -353,62 +351,6 @@ function interleaveAddresses(ipNodes = [], domainNodes = []) {
   return out;
 }
 
-// حداقل‌سازی پوشش آدرس: برای هر آدرس (و هر مقصد کشور/Placement) فقط یک نود
-// نگه می‌داریم؛ نسخهٔ‌های تکراری یک آدرس با پورت/پروتکل متفاوت حذف می‌شوند تا
-// با کمترین تعداد نود، همهٔ آدرس‌ها در ساب حاضر باشند.
-function minimizeAddressEntries(entries = [], enabledProtos = []) {
-  const groups = new Map();
-  // یک نسخهٔ ترجیحی درون هر پروتکل: TLS و پورت ۴۴۳ و نود مستقیم پایدارترند.
-  const scoreOf = (entry) => {
-    const m = entry?.meta || {};
-    let score = 0;
-    if (!m.proxy) score += 20;
-    if (m.tls) score += 6;
-    const portMatch = String(entry?.link || '').match(/@(?:\[[^\]]+\]|[^:/?#]+):(\d+)/);
-    if (portMatch && portMatch[1] === '443') score += 3;
-    return score;
-  };
-  entries.forEach((entry, idx) => {
-    const m = entry?.meta || {};
-    const host = String(m.host || '').toLowerCase();
-    if (!host) return;
-    const key = [host, m.proxyCode || '', m.placementColo || '', m.cc || '', m.proxy ? 'p' : 'd'].join('|');
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push({ entry, idx });
-  });
-  const protos = [...new Set(enabledProtos.filter(Boolean))];
-  const picked = [];
-  let protoCursor = 0;
-  for (const list of groups.values()) {
-    // پروتکل بین آدرس‌ها گردشی عوض می‌شود تا همهٔ پروتکل‌های فعال بدون
-    // افزودن نود اضافی در ساب حاضر بمانند (یک نود برای هر آدرس).
-    const target = protos.length ? protos[protoCursor % protos.length] : '';
-    protoCursor++;
-    const preferred = target ? list.filter(item => item.entry?.meta?.proto === target) : [];
-    const pool = preferred.length ? preferred : list;
-    pool.sort((a, b) => scoreOf(b.entry) - scoreOf(a.entry) || a.idx - b.idx);
-    picked.push(pool[0]);
-  }
-  return picked.sort((a, b) => a.idx - b.idx).map(item => item.entry);
-}
-
-// اگر کاربر/سازنده تعداد نود مشخصی بخواهد (بزرگ‌تر از پوشش حداقلی)، با
-// اضافه‌کردن نسخه‌های دیگر همان آدرس‌ها (پورت دوم به بعد) به همان تعداد می‌رسیم
-// بدون آن‌که آدرسی از ساب حذف شود. حالت خودکار همیشه حداقلی می‌ماند.
-function expandEntriesToCount(minimal = [], all = [], target = 0) {
-  if (!Array.isArray(minimal) || !Array.isArray(all)) return minimal;
-  if (!Number.isFinite(target) || target <= minimal.length) return minimal;
-  const seen = new Set(minimal.map(item => item?.link).filter(Boolean));
-  const extra = [];
-  for (const entry of all) {
-    if (!entry || !entry.link || seen.has(entry.link)) continue;
-    seen.add(entry.link);
-    extra.push(entry);
-    if (minimal.length + extra.length >= target) break;
-  }
-  return extra.length ? [...minimal, ...extra] : minimal;
-}
-
 // ساخت یک ورودی نود همراه با فرادادهٔ لازم برای نام‌گذاری و توزیع مساوی
 function makeNodeEntry(link, proto, host, item = null, tls = true) {
   const cc = String(item?.country || '').trim().toUpperCase();
@@ -630,14 +572,12 @@ export function buildLocationSourceList(proxyPool = [], cfg = {}, fallbackHost =
     const verifiedGroup = group.filter(item => item.unverified !== true);
     const pickFrom = verifiedGroup.length ? verifiedGroup : group;
     const picked = pickFrom[(bucket + i) % pickFrom.length];
-    // پروکسی تأییدنشده هرگز برچسب کشور نمی‌گیرد؛ وگرنه نام/پرچم نود کشور A را
-    // نشان می‌داد در حالی که خروجی واقعی جای دیگری بود (لوکیشن ثابت نبود).
-    const trusted = picked.unverified !== true;
     out.push({
       ip: addressPool[(i * stride) % addressPool.length],
-      isp: trusted ? `Loc-${picked.country || 'CF'}` : 'Loc-Relay',
-      country: trusted ? (picked.country || '') : '',
-      unverified: !trusted,
+      // «?» یعنی پروکسی تأییدشده نبود (کشورش با برچسب نخواند یا هیچ پروکسی سالمی نبود)
+      isp: `Loc-${picked.country || 'CF'}${picked.unverified ? '?' : ''}`,
+      country: picked.country || '',
+      unverified: picked.unverified === true,
       proxy: picked.proxy
     });
   }
@@ -659,116 +599,6 @@ export function getXhttpPaddingMeta(uuidStr) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// کادر «آدرس‌های دستی»: هر قالبی که کاربر بنویسد باید پذیرفته شود.
-// جداکننده‌ها: کامای فارسی/انگلیسی، نقطه‌ویرگول، خط جدید، تب و فاصله.
-// قالب‌ها: ip، ip:port، ip#name، ip:port#name، [v6]، [v6]:port#name، v6 خالی،
-// domain، domain:port، آدرس کامل با scheme/path، رنج IPv4 (a-b) و CIDR.
-// ---------------------------------------------------------------------------
-const MANUAL_PROXY_SCHEMES = ['socks5h', 'socks5', 'socks4a', 'socks4', 'socks', 'http', 'https'];
-
-function splitManualAddressEntries(rawText) {
-  const out = [];
-  const text = String(rawText || '').replace(/\r\n?/g, '\n');
-  for (const chunk of text.split(/[,،؛;\n\t]+/)) {
-    const trimmed = chunk.trim();
-    if (!trimmed) continue;
-    // چند آدرس که با فاصله از هم جدا شده‌اند (بدون نام) به آیتم‌های مستقل تبدیل می‌شوند
-    if (!trimmed.includes('#') && /\s/.test(trimmed)) {
-      trimmed.split(/\s+/).filter(Boolean).forEach(part => out.push(part));
-    } else {
-      out.push(trimmed);
-    }
-  }
-  return out;
-}
-
-function manualIpv4ToInt(ip) {
-  return ip.split('.').reduce((acc, part) => (acc * 256) + (parseInt(part, 10) || 0), 0);
-}
-
-function manualIntToIpv4(value) {
-  const n = value >>> 0;
-  return [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.');
-}
-
-// رنج/CIDR فقط برای IPv4 و با سقف امن (۲۵۶ آدرس) باز می‌شود تا کادر دستی
-// بتواند فهرست‌های کپی‌شده از ابزارهای اسکن را هم بپذیرد.
-const MANUAL_RANGE_LIMIT = 256;
-function expandManualIpv4Spec(spec) {
-  const text = String(spec || '').trim();
-  const cidr = text.match(/^(\d{1,3}(?:\.\d{1,3}){3})\/(\d{1,2})$/);
-  if (cidr && isValidIpAddress(cidr[1])) {
-    const prefix = Math.max(0, Math.min(31, parseInt(cidr[2], 10)));
-    const hostBits = 32 - prefix;
-    const size = Math.min(MANUAL_RANGE_LIMIT, Math.pow(2, hostBits));
-    const base = manualIpv4ToInt(cidr[1]) & (~((Math.pow(2, hostBits) - 1)) >>> 0);
-    return Array.from({ length: size }, (_, i) => manualIntToIpv4(base + i));
-  }
-  const range = text.match(/^(\d{1,3}(?:\.\d{1,3}){3})-(\d{1,3}(?:\.\d{1,3}){3})$/);
-  if (range && isValidIpAddress(range[1]) && isValidIpAddress(range[2])) {
-    const from = manualIpv4ToInt(range[1]);
-    const to = manualIpv4ToInt(range[2]);
-    if (to >= from && to - from < MANUAL_RANGE_LIMIT) {
-      return Array.from({ length: to - from + 1 }, (_, i) => manualIntToIpv4(from + i));
-    }
-  }
-  return null;
-}
-
-function parseManualHostPort(addrPart = '') {
-  let text = String(addrPart || '').trim();
-  if (!text) return { address: '', port: 0 };
-  // آدرس کامل: https://host:port/path → host:port
-  const schemeMatch = text.match(/^[a-z0-9+.-]+:\/\/(.*)$/i);
-  if (schemeMatch) text = schemeMatch[1].trim();
-  // حذف نام کاربری/رمز در آدرس‌های کامل
-  if (text.includes('@')) text = text.split('@').pop().trim();
-  // حذف مسیر و کوئری (بدون آسیب به IPv6 داخل [])
-  if (!text.startsWith('[')) text = text.split('/')[0].split('?')[0].trim();
-  let address = '';
-  let port = 0;
-  if (text.startsWith('[')) {
-    const close = text.indexOf(']');
-    if (close > -1) {
-      address = text.slice(1, close).trim();
-      const tail = text.slice(close + 1).trim();
-      const tailPort = tail.match(/^:?(\d{1,5})$/);
-      if (tailPort) port = parseInt(tailPort[1], 10);
-    }
-  } else {
-    const colons = (text.match(/:/g) || []).length;
-    if (colons === 1) {
-      const [hostPart, portPart] = text.split(':');
-      if (/^\d{1,5}$/.test(portPart)) {
-        address = hostPart.trim();
-        port = parseInt(portPart, 10);
-      } else {
-        address = text.trim();
-      }
-    } else if (colons > 1) {
-      // IPv6 بدون براکت؛ پورت اختیاری در انتها پذیرفته می‌شود
-      const lastColon = text.lastIndexOf(':');
-      const maybePort = text.slice(lastColon + 1);
-      if (/^\d{1,5}$/.test(maybePort) && maybePort.length <= 5 && text.split(':').length > 3) {
-        const head = text.slice(0, lastColon);
-        if (isValidIpAddress(head)) {
-          address = head;
-          port = parseInt(maybePort, 10);
-        } else {
-          address = text;
-        }
-      } else {
-        address = text;
-      }
-    } else {
-      address = text.trim();
-    }
-  }
-  if (port && (port < 1 || port > 65535)) port = 0;
-  return { address: String(address || '').trim(), port };
-}
-
 export function parseCustomPreferredString(yxStr = '') {
   const ipList = [];
   const domainList = [];
@@ -776,15 +606,17 @@ export function parseCustomPreferredString(yxStr = '') {
   if (!yxStr || !String(yxStr).trim()) {
     return { ipList, domainList, proxyList };
   }
-  const seen = new Set();
-  for (const item of splitManualAddressEntries(yxStr)) {
+  const items = String(yxStr)
+    .split(',')
+    .map(x => x.trim())
+    .filter(Boolean);
+  for (const item of items) {
     // خطوط پروکسی (socks5://... یا https://...) آدرس نود نیستند و به‌عنوان
     // پروکسی خروجی زنجیره‌ای به proxyList اضافه می‌شوند.
-    const proxyMatch = item.match(/^([a-z0-9+.-]+):\/\/(.+)$/i);
-    if (proxyMatch && MANUAL_PROXY_SCHEMES.includes(proxyMatch[1].toLowerCase())) {
+    const proxyMatch = item.match(/^(socks5|socks4|socks|http|https):\/\/(.+)$/i);
+    if (proxyMatch) {
       let scheme = proxyMatch[1].toLowerCase();
-      if (scheme === 'socks' || scheme === 'socks5h') scheme = 'socks5';
-      if (scheme === 'socks4a') scheme = 'socks4';
+      if (scheme === 'socks') scheme = 'socks5';
       let rest = proxyMatch[2].trim();
       let name = '';
       if (rest.includes('#')) {
@@ -799,33 +631,24 @@ export function parseCustomPreferredString(yxStr = '') {
     let nodeName = '';
     let addrPart = item;
     if (item.includes('#')) {
-      const hashIdx = item.indexOf('#');
-      addrPart = item.slice(0, hashIdx).trim();
-      nodeName = item.slice(hashIdx + 1).trim();
+      const parts = item.split('#');
+      addrPart = parts[0].trim();
+      nodeName = parts.slice(1).join('#').trim();
     }
-    // رنج و CIDR قبل از تجزیهٔ تک‌آدرسی گسترش می‌یابند
-    const expanded = expandManualIpv4Spec(addrPart);
-    if (expanded) {
-      expanded.forEach(ip => {
-        const key = `${ip}:443`;
-        if (seen.has(key)) return;
-        seen.add(key);
-        ipList.push({ ip, port: 443, isp: nodeName || ip, name: nodeName || ip });
-      });
+    const { address, port } = parseAddressAndPort(addrPart);
+    if (!address) continue;
+    if (!nodeName) {
+      nodeName = `${address}${port ? ':' + port : ''}`;
+    }
+    // پورت غیر کلادفلر یعنی این خط یک پروکسی خروجی است (مثل socks5 روی 1080/11080) و آدرس نود نیست
+    if (port && !CF_HTTPS_PORTS.includes(port) && !CF_HTTP_PORTS.includes(port)) {
+      proxyList.push({ proxy: `socks5://${address}:${port}`, name: nodeName });
       continue;
     }
-    const { address, port: parsedPort } = parseManualHostPort(addrPart);
-    if (!address) continue;
-    const port = parsedPort || 443;
-    const name = nodeName || `${address}:${port}`;
-    if (!isValidIpAddress(address) && !isValidDomain(address) && !address.includes('.')) continue;
-    const key = `${address}:${port}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
     if (isValidIpAddress(address)) {
-      ipList.push({ ip: address, port, isp: name, name, portLocked: Boolean(port !== 443) });
-    } else {
-      domainList.push({ domain: address, port, name, portLocked: Boolean(port !== 443) });
+      ipList.push({ ip: address, port: port || 443, isp: nodeName, name: nodeName, portLocked: Boolean(port && port !== 443) });
+    } else if (isValidDomain(address) || address.includes('.')) {
+      domainList.push({ domain: address, port: port || 443, name: nodeName, portLocked: Boolean(port && port !== 443) });
     }
   }
   return { ipList, domainList, proxyList };
@@ -1001,10 +824,10 @@ export async function refreshCountryProxyPool(env, code) {
   for (const item of found) {
     if (!item.proxy || candidates.includes(item.proxy)) continue;
     candidates.push(item.proxy);
-    if (candidates.length >= 10) break;
+    if (candidates.length >= 16) break;
   }
   const results = await verifyCountryProxies(candidates, {
-    need: 6,
+    need: 8,
     timeoutMs: 2000,
     deadline: Date.now() + 8000
   });
@@ -1223,9 +1046,7 @@ export function rotateIpListByTimeBucket(list, rotationSetting = 'off') {
 export function buildShadowsocksLinks(list, userUuid, workerHost, cfg) {
   const links = [];
   const sspass = (cfg.sspass && String(cfg.sspass).trim()) || userUuid;
-  // فقط دو متد AEAD که هستهٔ ورکر واقعاً پیاده کرده است؛ هر متد دیگری در
-  // کلاینت رمزگشایی متفاوتی می‌خواهد و نود بدون پینگ می‌ماند.
-  const cipher = String(cfg.ssmethod || '').toLowerCase() === 'aes-256-gcm' ? 'aes-256-gcm' : 'aes-128-gcm';
+  const cipher = cfg.ssmethod === 'aes-256-gcm' ? 'aes-256-gcm' : 'aes-128-gcm';
   const userinfo = encodeSip002UserInfo(`${cipher}:${sspass}`);
 
   for (let idx = 0; idx < list.length; idx++) {
@@ -1239,9 +1060,7 @@ export function buildShadowsocksLinks(list, userUuid, workerHost, cfg) {
     const ssPorts = ssTlsPorts.length ? ssTlsPorts : [{ port: 443, tls: true }];
     const nodeName = buildNodeDisplayName({ proto: 'ss', host: rawHost, cc: item?.country, proxy: Boolean(item?.proxy), tls: true });
     const itemPath = buildNodePath('ss', cfg, '', item);
-    // ترتیب گزینه‌های v2ray-plugin مطابق نمونهٔ رسمی SIP002: پرچم tls پیش از
-    // host/path می‌آید تا پارسرهای ساده‌تر هم آن را درست بخوانند.
-    const pluginOpts = `v2ray-plugin;tls;mode=websocket;host=${frontHostFor(item, workerHost)};path=${itemPath}`;
+    const pluginOpts = `v2ray-plugin;mode=websocket;host=${frontHostFor(item, workerHost)};path=${itemPath};tls`;
     for (const { port } of ssPorts) {
       links.push(
         makeNodeEntry(`ss://${userinfo}@${safeAddr}:${port}/?plugin=${encodeURIComponent(pluginOpts)}#${encodeURIComponent(nodeName)}`, 'ss', rawHost, item, true)
@@ -2716,15 +2535,8 @@ async function fetchNexusCleanIps() {
 }
 
 // لیست ProxyIP کشور انتخاب‌شده؛ اگر p دستی با کشور انتخابی هم‌خوان باشد همان
-// دستی حفظ می‌شود، وگرنه فقط منبعی جایگزین می‌شود که خروجی همان کشور را
-// واقعاً تضمین کند:
-//   ۱) دامنهٔ رسمی ProxyIP همان کشور (اگر وجود داشته باشد)
-//   ۲) استخر تأییدشدهٔ کشوری در D1 (با trace کلادفلر تست شده)
-//   ۳) تأیید زندهٔ فیدهای VIP/کشوری همان کشور
-// اگر هیچ‌کدام نبود، عمداً هیچ مسیری تحمیل نمی‌شود؛ قبلاً یک دامنهٔ ناموجود
-// (ProxyIP.XX.CMLiussss.net) ساخته می‌شد که یا وصل نمی‌شد یا خروجی کشور دیگری
-// می‌داد و باعث می‌شد لوکیشن نودها ثابت نباشد.
-export async function resolveCountryEgressProxies(code = '', cfg = {}, env = null) {
+// دستی حفظ می‌شود، وگرنه منبع معتبر همان کشور جایگزین می‌شود.
+export async function resolveCountryEgressProxies(code = '', cfg = {}) {
   const cc = String(code || '').toUpperCase();
   if (!/^[A-Z]{2}$/.test(cc)) return { code: cc, proxies: [], source: 'none' };
   const explicit = splitProxyIpList(cfg.p);
@@ -2735,74 +2547,32 @@ export async function resolveCountryEgressProxies(code = '', cfg = {}, env = nul
     });
     if (matches.length) return { code: cc, proxies: matches, source: 'p' };
   }
-  const proxies = [];
-  const seen = new Set();
-  const push = value => {
-    const host = String(value || '').trim();
-    if (!host || seen.has(host)) return;
-    seen.add(host);
-    proxies.push(host);
-  };
-
-  // ۱) دامنهٔ رسمی همان کشور — proxyIpHostForCode برای کشورهای بدون دامنه '' می‌دهد
   const staticRow = getProxyIpRegion(cc);
   const staticHost = staticRow && String(staticRow.country).toUpperCase() === cc
     ? proxyIpHostForCode(staticRow.code)
     : '';
-  if (staticHost) push(staticHost);
-
+  // موتور cfnew از ردیف‌های رسمی خودش استفاده می‌کند؛ فایل‌های کشوری Nexus
+  // فقط وقتی خوانده می‌شوند که کاربر موتور Nexus را انتخاب کرده باشد.
   const dynamic = String(cfg.sourceEngine || '').toLowerCase() === 'nexus'
     ? await fetchNexusCountryProxies(cc)
     : [];
-  for (const value of dynamic) push(value);
-
-  // ۲) استخر تأییدشدهٔ D1 (سریع و بدون تست مجدد؛ با کرون تازه می‌شود)
-  if (env && proxies.length < 4) {
-    try {
-      const stored = await loadCountryProxyPool(env, cc);
-      for (const item of stored) {
-        if (item.unverified) continue;
-        push(item.proxy);
-        if (proxies.length >= 4) break;
-      }
-    } catch (_e) {}
+  // حتی اگر منبع کشوری در دسترس نباشد، یک دامنهٔ ProxyIP با همان کد کشور
+  // ساخته می‌شود تا خروجی همهٔ نودها در یک کشور بماند و برچسب کشور دروغین نشود.
+  const generic = `ProxyIP.${cc}.CMLiussss.net:443`;
+  const proxies = [];
+  const seen = new Set();
+  for (const value of [...dynamic, staticHost, generic]) {
+    if (!value || seen.has(value)) continue;
+    seen.add(value);
+    proxies.push(value);
+    if (proxies.length >= 4) break;
   }
-
-  // ۳) تأیید زنده فقط برای کشورهای VIP که دامنهٔ رسمی ندارند و استخر ذخیره‌شده
-  // هم خالی است؛ نتیجه در D1 ذخیره می‌شود تا درخواست‌های بعدی تست نشوند.
-  if (env && proxies.length === 0 && EDGE_VIP_COUNTRIES.includes(cc)) {
-    const urls = (COUNTRY_PROXY_SOURCES[cc]?.urls || []).join(',');
-    if (urls) {
-      try {
-        const verified = await getVerifiedCountryProxies(cc, urls, {
-          need: 2,
-          verify: true,
-          deadline: Date.now() + 2000,
-          env
-        });
-        for (const item of verified) {
-          if (item.unverified) continue;
-          push(item.proxy);
-          if (proxies.length >= 4) break;
-        }
-      } catch (_e) {}
-    }
-  }
-
   return {
     code: cc,
     proxies,
-    source: dynamic.length ? 'nexus' : staticHost ? 'cfnew' : proxies.length ? 'country-pool' : 'none'
+    source: dynamic.length ? 'nexus' : staticHost ? 'cfnew' : proxies.length ? 'cfnew-generic' : 'none'
   };
 }
-
-// کشورهایی که استخر تأییدشده‌شان باید در D1 تازه بماند: کشورهای حالت MULTI
-// (که فقط از استخر سرو می‌شوند) و کشورهای VIP بدون ProxyIP رسمی. کشورهای دارای
-// دامنهٔ رسمی نیازی به استخر ندارند، پس در صف تازه‌سازی نیستند.
-export const COUNTRY_POOL_REFRESH_CODES = [...new Set([
-  ...MULTI_COUNTRY_CODES,
-  ...EDGE_VIP_COUNTRIES.filter(code => !proxyIpHostForCode(code))
-])];
 
 // کش فهرست آی‌پی‌های ترجیحی (اپراتوری): این فهرست از شبکه خوانده می‌شود و
 // بدون کش، با هر بار خواندن ساب‌لینک آدرس نودها عوض می‌شد (پرش آی‌پی در کلاینت).
@@ -3008,16 +2778,18 @@ export async function generateUserNodesList(userOrConfig, workerHost, queryOverr
   const egressCountryMode = Boolean(countryFilter && countryFilter !== 'MULTI');
   let egressCountrySource = '';
   if (egressCountryMode) {
-    const resolved = await resolveCountryEgressProxies(countryFilter, cfg, queryOverrides.env || null);
+    const resolved = await resolveCountryEgressProxies(countryFilter, cfg);
     if (resolved.proxies.length) {
       cfg.sb = 'yes';
       cfg.proxyMode = 'manual_proxyip';
       cfg.p = resolved.proxies.join(',');
       cfg.egressCountry = countryFilter;
       egressCountrySource = resolved.source;
+    } else {
+      // هیچ ProxyIP قابل‌اعتمادی برای این کشور نداریم؛ به‌جای نام‌گذاری
+      // دروغین، تنظیم دستی p و نام کشور را حفظ می‌کنیم.
+      cfg.egressCountry = countryFilter;
     }
-    // اگر هیچ مسیر تأییدشده‌ای برای آن کشور نبود، هیچ کشوری تحمیل نمی‌شود:
-    // نودها با لوکیشن واقعی خودشان ساخته می‌شوند تا نام نود دروغ نباشد.
   }
   // Placement/ProxyIP فقط مسیر و نام نودها را عوض می‌کند؛ منبع Address همچنان
   // از منابع موتور (cfnew/Nexus)، دامنه‌ها و آدرس‌های دستی می‌آید و دست نمی‌خورد.
@@ -3075,10 +2847,10 @@ export async function generateUserNodesList(userOrConfig, workerHost, queryOverr
 
   // ساب اختصاصی IPv6: همهٔ آی‌پی‌های نسخه ۶ استخر + آی‌پی‌های رسمی کلادفلر
   if (ipv6Mode) {
-    // بانک IPv6 به‌روزشده + فهرست رسمی + استخر زنده
+    // فهرست رسمی IPv6 کلادفلر (ثابت) + استخر زنده به‌صورت مرتب‌شده
     const v6Pool = [
-      ...pickStableAddresses([...OFFICIAL_DIRECT_IPV6, ...IPV6_POOL], 40, addrSeed + '-v6'),
-      ...pickStableAddresses(edgePool.ipv6, 12, addrSeed + '-v6-live')
+      ...OFFICIAL_DIRECT_IPV6,
+      ...pickStableAddresses(edgePool.ipv6, 12, addrSeed + '-v6')
     ].filter(Boolean);
     appendFromSource(v6Pool.map(ip => ({ ip, isp: 'CF-IPv6', family: 'ipv6' })));
   }
@@ -3098,9 +2870,9 @@ export async function generateUserNodesList(userOrConfig, workerHost, queryOverr
     const addressCount = wanted > 0
       ? Math.min(21, Math.max(4, Math.ceil(wanted / protocolCount) + 4))
       : 21;
-    // اول بانک دامنه و منابع بیرونی و بعد استخر تأییدشدهٔ داخلی
+    // اول دامنه‌های واقعی منابع بیرونی و بعد استخر تأییدشدهٔ داخلی
     const domains = pickStableAddresses(
-      [...DOMAIN_POOL, ...DIRECT_DOMAINS.map(d => d.domain), ...edgePool.domains],
+      [...DIRECT_DOMAINS.map(d => d.domain), ...edgePool.domains],
       addressCount,
       addrSeed + '-dom'
     );
@@ -3192,15 +2964,14 @@ export async function generateUserNodesList(userOrConfig, workerHost, queryOverr
       // آی‌پی‌های تازه از استخر لبهٔ کلادفلر (همه با رنج رسمی کلادفلر فیلتر شده‌اند)
       // آی‌پی ثابت در کلاینت: فقط از فهرست‌های ثابت (رسمی کلادفلر و ۲۱ دامنهٔ
       // cfnew) با ترتیب هش‌محور انتخاب می‌شود تا با هر بار خواندن ساب عوض نشود.
-      // آی‌پی‌های تازه از بانک ۱۳۰۰تایی (IPv4) و بانک IPv6 به‌همراه فهرست رسمی
       const pooledAddresses = [
-        ...pickStableAddresses([...OFFICIAL_DIRECT_IPS, ...IP_POOL.map(item => item.ip)], 8, addrSeed + '-v4'),
-        ...(cfg.ipv6 === 'no' ? [] : pickStableAddresses([...OFFICIAL_DIRECT_IPV6, ...IPV6_POOL], 4, addrSeed + '-v6'))
+        ...pickStableAddresses(OFFICIAL_DIRECT_IPS, 8, addrSeed + '-v4'),
+        ...(cfg.ipv6 === 'no' ? [] : pickStableAddresses(OFFICIAL_DIRECT_IPV6, 4, addrSeed + '-v6'))
       ];
       const staticIpNodes = cfg.epi === 'yes'
         ? pooledAddresses.map(ip => ({ ip, isp: 'CF-Fast' }))
         : [];
-      const pooledDomains = pickStableAddresses([...DOMAIN_POOL, ...DIRECT_DOMAINS.map(d => d.domain)], 9, addrSeed + '-dom');
+      const pooledDomains = pickStableAddresses(DIRECT_DOMAINS.map(d => d.domain), 9, addrSeed + '-dom');
       const domainNodes = cfg.epd === 'yes'
         ? pooledDomains.map(domain => ({ ip: domain, isp: domain }))
         : [];
@@ -3240,14 +3011,14 @@ export async function generateUserNodesList(userOrConfig, workerHost, queryOverr
           const domWanted = Math.max(2, Math.min(60, Math.round(base * 0.25)));
           if (v6Wanted > 0) {
             const v6List = pickStableAddresses(
-              [...OFFICIAL_DIRECT_IPV6, ...IPV6_POOL, ...edgePool.ipv6],
+              [...OFFICIAL_DIRECT_IPV6, ...edgePool.ipv6],
               v6Wanted,
               addrSeed + '-mix-v6'
             ).filter(Boolean);
             appendFromSource(v6List.map(ip => ({ ip, port: 443, isp: 'CF-IPv6', family: 'ipv6' })));
           }
           const domList = pickStableAddresses(
-            [...DOMAIN_POOL, ...DIRECT_DOMAINS.map(d => d.domain), ...edgePool.domains],
+            [...DIRECT_DOMAINS.map(d => d.domain), ...edgePool.domains],
             domWanted,
             addrSeed + '-mix-dom'
           ).filter(Boolean);
@@ -3272,7 +3043,7 @@ export async function generateUserNodesList(userOrConfig, workerHost, queryOverr
         const builtNow = protoGroups.vless.length + protoGroups.trojan.length + protoGroups.ss.length + protoGroups.xhttp.length;
         if (builtNow < requestedTotal) {
           const perProto = Math.ceil((requestedTotal - builtNow) / activeProtoCount) + 3;
-          const extraIps = pickStableAddresses([...edgePool.ipv4, ...IP_POOL.map(item => item.ip)], perProto * 2, addrSeed + '-topup')
+          const extraIps = pickStableAddresses(edgePool.ipv4, perProto * 2, addrSeed + '-topup')
             .map(ip => ({ ip, port: 443, isp: 'CF-Live' }));
           if (extraIps.length) appendFromSource(extraIps);
           const extraV6 = cfg.ipv6 === 'no' ? [] : pickStableAddresses(edgePool.ipv6, perProto, addrSeed + '-topup-v6')
@@ -3307,7 +3078,7 @@ export async function generateUserNodesList(userOrConfig, workerHost, queryOverr
     if (customRequested > 0 && customBuilt < customRequested) {
       const activeProtoCount = [evEnabled, etEnabled, exEnabled, esEnabled].filter(Boolean).length || 1;
       const perProto = Math.ceil((customRequested - customBuilt) / activeProtoCount) + 3;
-      const extraIps = pickStableAddresses([...edgePool.ipv4, ...IP_POOL.map(item => item.ip)], perProto * 2, addrSeed + '-custom-topup')
+      const extraIps = pickStableAddresses(edgePool.ipv4, perProto * 2, addrSeed + '-custom-topup')
         .map(ip => ({ ip, port: 443, isp: 'CF-Live' }));
       if (extraIps.length) appendFromSource(extraIps);
     }
@@ -3336,33 +3107,29 @@ export async function generateUserNodesList(userOrConfig, workerHost, queryOverr
     ? Math.min(subNodeCountRaw, MAX_SUB_NODE_COUNT)
     : MAX_SUB_NODE_COUNT;
 
-  // پوشش کامل آدرس‌ها با حداقل تعداد نود: هر آدرس فقط یک نود می‌گیرد؛
-  // نسخه‌های تکراری یک آدرس با پورت/پروتکل دیگر حذف می‌شوند.
-  const activeProtos = [
-    evEnabled ? 'vless' : '',
-    etEnabled ? 'trojan' : '',
-    exEnabled ? 'xhttp' : '',
-    esEnabled ? 'ss' : ''
-  ].filter(Boolean);
-  const minimalEntries = minimizeAddressEntries(allEntries, activeProtos);
-  // در حالت خودکار فقط یک نود برای هر آدرس؛ اگر تعداد نود صریحاً خواسته شده
-  // باشد همان تعداد ساخته می‌شود (با نسخه‌های اضافی همان آدرس‌ها).
-  const explicitNodeCount = Number.isFinite(subNodeCountRaw) && subNodeCountRaw > 0;
-  const coveredEntries = explicitNodeCount
-    ? expandEntriesToCount(minimalEntries, allEntries, subNodeCount)
-    : minimalEntries;
   // توزیع مساوی ترکیب‌ها (پروتکل × IPv4/IPv6/Domain) و بعد چرخش زمانی اختیاری
-  const balancedEntries = balanceComboEntries(coveredEntries, subNodeCount);
+  const balancedEntries = balanceComboEntries(allEntries, subNodeCount);
   const rotatedLinks = rotateIpListByTimeBucket(balancedEntries, cfg.ipRotation || 'off');
 
   // اعمال نام گویا (کشور/نوع نود/خانوادهٔ آدرس) + سقف تعداد نود ساب‌لینک کاربر
   const finalized = finalizeMiliSubscriptionLinks(rotatedLinks, subNodeCount);
 
-  // WARP و OpenVPN از پنل حذف شده‌اند؛ ساب‌لینک فقط نودهای VLESS/Trojan/xHTTP/SS دارد.
-  const warpLinks = [];
+  // خانوادهٔ WARP (WARP / WARP PRO / WARP چندلوکیشن) در انتهای ساب‌لینک با نام اختصاصی خودش
+  const warpAllowed = !protoFilter || protoFilter === 'warp' || protoFilter === 'wireguard';
+  // WARP و WARP PRO بدون نیاز به هیچ تنظیمی همیشه حاضرند؛ فقط حذف کامل آن‌ها
+  // با ?proto=vless (یا پروتکل دیگر) یا ?nowarp=1 ممکن است.
+  const nowarp = String(queryOverrides.nowarp || '') === '1'
+    || (cfg.warp === 'no' && cfg.warpPro === 'no' && cfg.warpMl === 'no');
+  // در حالت آی‌پی ثابت، نودهای WARP هم ساخته نمی‌شوند تا هیچ نودی با آی‌پی/کشور
+  // متفاوت در کلاینت نباشد و قول «آی‌پی ثابت» واقعاً حفظ شود.
+  const warpLinks = warpAllowed && !domainMode && !ipv6Mode && !fixedIpMode && !egressCountryMode && !nowarp
+    ? await buildWarpFamilyLinks(cfg, { always: true })
+    : [];
 
   // ساب‌لینک فقط نود واقعی دارد: نودهای «اطلاع‌رسانی» با آدرس 127.0.0.1 در کلاینت
   // کار نمی‌کردند و کاربر فکر می‌کرد نود خراب است؛ دیگر تزریق نمی‌شوند.
+  // سقف روی مجموع نودهای اصلی و WARP اعمال می‌شود؛ جای WARP حفظ می‌شود
+  // و اگر لازم شد فقط از انتهای نودهای اصلی کم می‌کنیم.
   const combined = [...finalized, ...warpLinks];
   const result = combined.length <= MAX_SUB_NODE_COUNT
     ? combined
@@ -3408,6 +3175,89 @@ export async function handleSubscriptionResponse(request, userOrConfig, url = nu
 
   const target = detectTargetFromRequest(request, url);
 
+  // ساب‌لینک OpenVPN: پروفایل خام (قابل ایمپورت در کلاینت‌های OpenVPN)
+  if (['ovpn', 'openvpn'].includes(target)) {
+    if (!isEnabledValue(cfg.ovpn, true)) {
+      return new Response('نودهای OpenVPN در پنل مدیریت miliconfig خاموش است.', {
+        status: 403,
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }
+      });
+    }
+    const ovpnNodes = await fetchOpenVpnNodes(cfg);
+    if (!ovpnNodes.length) {
+      return new Response('در حال حاضر پروفایل OpenVPN در دسترس نیست؛ لطفاً بعداً تلاش کنید.', {
+        status: 503,
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }
+      });
+    }
+    // ?format=zip → همهٔ پروفایل‌ها در یک بستهٔ قابل دانلود؛ در غیر این صورت تک‌فایل .ovpn
+    const wantZip = ['zip', 'bundle', 'pack'].includes(String(url.searchParams.get('format') || '').toLowerCase());
+    if (wantZip) {
+      const used = new Set();
+      const files = [];
+      const seed = String(userOrConfig?.uuid || cfg.wk || BRAND_NAME);
+      const chosenTuning = resolveOvpnTuningPresets(cfg.ovpnTuning);
+      ovpnNodes.slice(0, 10).forEach((node, idx) => {
+        const code = String(node.country || 'ML').toUpperCase();
+        for (const preset of chosenTuning) {
+          let name = `${BRAND_NAME}-${code}-${String(idx + 1).padStart(2, '0')}-${preset.id}.ovpn`;
+          while (used.has(name)) name = name.replace(/\.ovpn$/, `-${Date.now() % 997}.ovpn`);
+          used.add(name);
+          const header = `# ${BRAND_NAME} OpenVPN — ${code} ${node.server}:${node.port}/${node.proto} (${preset.id})\n`;
+          files.push({ name, data: header + buildOvpnVariant(node.profile, node, preset, seed) });
+        }
+      });
+      files.push({
+        name: 'servers.txt',
+        data: [
+          `# ${BRAND_NAME} OpenVPN servers in this bundle`,
+          ...ovpnNodes.slice(0, 10).map((node, idx) =>
+            `${String(idx + 1).padStart(2, '0')}\t${node.country || 'ML'}\t${node.server}\t${node.port}\t${node.proto}\t${node.cipher}`
+          )
+        ].join('\n') + '\n'
+      });
+      files.push({
+        name: 'README.txt',
+        data: [
+          `${BRAND_NAME} — ${files.length} OpenVPN profile(s)`,
+          '',
+          'هر سرور در سه پروفایل تنظیم شده ارائه می‌شود (balanced / mtu-safe / mobile).',
+          'اگر یکی وصل نشد، پروفایل بعدی همان کشور را امتحان کنید.',
+          'Import into OpenVPN Connect / AmneziaVPN / OpenVPN GUI.',
+          'Username/password for public VPNGate servers: vpn / vpn',
+          '',
+          `profiles: ${ovpnNodes.length} servers x ${chosenTuning.length} tuning presets`
+        ].join('\n')
+      });
+      return new Response(buildZip(files), {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/zip',
+          'Content-Disposition': 'attachment; filename="miliconfig-openvpn.zip"',
+          'Cache-Control': 'no-store',
+          'Access-Control-Allow-Origin': '*'
+        }
+      });
+    }
+    const first = ovpnNodes[0];
+    const firstTuning = resolveOvpnTuningPresets(cfg.ovpnTuning)[0];
+    const body = [
+      `# ${BRAND_NAME} OpenVPN - ${first.country || 'ML'} (${first.server}:${first.port}/${first.proto})`,
+      `# ${ovpnNodes.length} سرور در این ساب‌لینک موجود است؛ برای بستهٔ کامل ?format=zip`,
+      `# tuning: ${firstTuning.id}`,
+      buildOvpnVariant(first.profile, first, firstTuning, String(userOrConfig?.uuid || cfg.wk || BRAND_NAME))
+    ].join('\n');
+    return new Response(body, {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/x-openvpn-profile; charset=utf-8',
+        'Content-Disposition': 'attachment; filename="miliconfig-openvpn.ovpn"',
+        'Cache-Control': 'no-store',
+        'Access-Control-Allow-Origin': '*'
+      }
+    });
+  }
+
   const isJkTarget = ['vg', 'jk', 'jiakuan'].includes(target);
   if (isJkTarget && cfg.jk !== 'yes') {
     return new Response('زنجیره اینترنت خانگی فعال نیست. در پنل مدیریت miliconfig گزینه «فعال‌سازی زنجیره اینترنت خانگی (jk)» را روشن کنید.', {
@@ -3448,7 +3298,11 @@ export async function handleSubscriptionResponse(request, userOrConfig, url = nu
     case 'stash':
     case 'meta':
     case 'clashmeta': {
-      bodyContent = generateClashConfig(finalLinks, cfg);
+      // نودهای OpenVPN (پروفایل‌های زندهٔ VPNGate) فقط در خروجی Clash/Mihomo قابل استفاده‌اند.
+      // در حالت آی‌پی ثابت، OpenVPN اضافه نمی‌شود چون آدرس/کشور خروجی آن قابل پین نیست.
+      // MASQUE هم در ساب/ZIP مستقل /warp/masque ارائه می‌شود و در ساب اصلی نیست.
+      const ovpnNodes = cfg.ipMode === 'fixed' ? [] : await fetchOpenVpnNodes(cfg);
+      bodyContent = generateClashConfig(finalLinks, { ...cfg, ovpnNodes, masqueNodes: [] });
       contentType = 'text/yaml; charset=utf-8';
       break;
     }

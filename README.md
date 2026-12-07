@@ -1,10 +1,3 @@
-<p align="center">
-  <a href="https://github.com/miladjahani/Milizeroooo/stargazers"><img src="https://img.shields.io/badge/%E2%98%85_STAR-84cc16?style=for-the-badge&labelColor=0b140b&logo=github&logoColor=white" alt="Star this repository" /></a>
-  <a href="https://github.com/miladjahani/Milizeroooo/fork"><img src="https://img.shields.io/badge/FORK-84cc16?style=for-the-badge&labelColor=0b140b&logo=github&logoColor=white" alt="Fork" /></a>
-  <a href="https://github.com/miladjahani/Milizeroooo/issues"><img src="https://img.shields.io/badge/ISSUES-84cc16?style=for-the-badge&labelColor=0b140b" alt="Issues" /></a>
-  <a href="https://github.com/miladjahani/Milizeroooo/releases"><img src="https://img.shields.io/badge/RELEASES-84cc16?style=for-the-badge&labelColor=0b140b&logo=rocket&logoColor=white" alt="Releases" /></a>
-</p>
-
 # miliconfig v3.9.1 — مرکز کنترل زیرساخت پروکسی روی Cloudflare Workers & Pages + D1
 
 ![Version](https://img.shields.io/badge/version-v3.9.1--D1-b5ff4d?style=flat-square&labelColor=0b140b)

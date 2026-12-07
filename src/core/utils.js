@@ -326,24 +326,18 @@ export function finalizeMiliSubscriptionLinks(entries = [], subNodeCount = 0) {
 // Pure-JS MD5 (جهت سازگاری کامل بدون خطای ۱۱۰۱)
 // ============================================================================
 export async function md5Hex(text) {
-  return md5BytesHex(new TextEncoder().encode(String(text)));
-}
-
-// MD5 روی بایت‌های خام؛ برای مشتق‌سازی کلید Shadowsocks AES-256 لازم است
-// (EVP_BytesToKey به MD5 خروجی بایتی مرحلهٔ قبل نیاز دارد، نه رشتهٔ UTF-8).
-export async function md5BytesHex(input) {
-  const bytes = input instanceof Uint8Array ? input : new Uint8Array(input || []);
   try {
     const c = getSafeCrypto();
     if (c && c.subtle && typeof c.subtle.digest === 'function') {
-      const buf = await c.subtle.digest('MD5', bytes);
+      const buf = await c.subtle.digest('MD5', new TextEncoder().encode(String(text)));
       return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
     }
   } catch (_e) {}
-  return pureJsMd5Bytes(bytes);
+  return pureJsMd5(String(text));
 }
 
-function pureJsMd5Bytes(bytes) {
+function pureJsMd5(str) {
+  const bytes = new TextEncoder().encode(str);
   const k = new Uint32Array([
     0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613, 0xfd469501,
     0x698098d8, 0x8b44f7af, 0xffff5bb1, 0x895cd7be, 0x6b901122, 0xfd987193, 0xa679438e, 0x49b40821,

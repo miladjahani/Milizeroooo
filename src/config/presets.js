@@ -1,10 +1,157 @@
 // ============================================================================
 // miliconfig v3.2 - پریست‌های ساخت سریع کاربر
-// هر پریست تنظیمات موتور مخصوص خودش را دارد (پروتکل، فرگمنت، خروجی و...)
+// هر پریست تنظیمات موتور مخصوص خودش را دارد (پروتکل، فرگمنت، خروجی، WARP و...)
 // و کشورهای استخر آی‌پی خودش را برای دکمه‌های گرد ساخت سریع اعلام می‌کند.
 // ============================================================================
 
-import { CONFIG_DEFAULTS, normalizeEffectiveConfig } from './defaults.js';
+import {
+  CONFIG_DEFAULTS,
+  DIRECT_DOMAINS,
+  normalizeEffectiveConfig,
+  OFFICIAL_DIRECT_IPS,
+  OFFICIAL_DIRECT_IPV6
+} from './defaults.js';
+import { EDGE_PROXY_IPS, GLOBAL_HTTP_SOURCES, GLOBAL_SOCKS5_SOURCES } from './sources.js';
+
+// استخر آدرس هر کاربر: IPv4 از مخزن ۶۹۶تایی، IPv6، دامنه، ProxyIP و فیدهای
+// SOCKS/HTTP. آدرس‌های تکراری کاربران قبلی کنار گذاشته می‌شوند تا هر کاربر
+// مجموعهٔ اختصاصی خودش را بگیرد و آی‌پی بین کاربران اشباع نشود.
+export function collectUserAddressUsage(users = []) {
+  const hosts = new Set();
+  const urls = new Set();
+  const addHost = (value) => {
+    let text = String(value || '').trim();
+    if (!text) return;
+    text = text.split('#')[0].trim();
+    if (/^[a-z0-9+.-]+:\/\//i.test(text)) text = text.replace(/^[a-z0-9+.-]+:\/\//i, '');
+    if (text.includes('@')) text = text.split('@').pop();
+    if (text.startsWith('[')) {
+      const close = text.indexOf(']');
+      text = close > -1 ? text.slice(1, close) : text;
+    } else if ((text.match(/:/g) || []).length === 1) {
+      text = text.split(':')[0];
+    }
+    text = text.trim().toLowerCase();
+    if (text) hosts.add(text);
+  };
+  for (const user of (Array.isArray(users) ? users : [])) {
+    const cfg = user?.config || {};
+    String(cfg.yx || '').split(',').map(s => s.trim()).filter(Boolean).forEach(addHost);
+    addHost(cfg.p);
+    addHost(cfg.s);
+    String(cfg.yxURL || '').split(',').map(s => s.trim()).filter(Boolean).forEach(url => urls.add(url));
+  }
+  return { hosts, urls };
+}
+
+function mixShuffle(list, random) {
+  const copy = list.slice();
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+export function buildRandomUserAddressMix(options = {}) {
+  const random = typeof options.random === 'function' ? options.random : Math.random;
+  const used = collectUserAddressUsage(options.existingUsers || []);
+  const manualYx = String(options.extraYx || '').split(',').map(s => s.trim()).filter(Boolean);
+  const manualUrls = String(options.extraYxURL || '').split(',').map(s => s.trim()).filter(Boolean);
+  manualYx.forEach(line => {
+    let host = line.split('#')[0].trim().replace(/^[a-z0-9+.-]+:\/\//i, '').split('@').pop();
+    if (host.startsWith('[')) host = host.slice(1, host.indexOf(']'));
+    else if ((host.match(/:/g) || []).length === 1) host = host.split(':')[0];
+    if (host) used.hosts.add(host.toLowerCase());
+  });
+  manualUrls.forEach(url => used.urls.add(url));
+
+  // دکمه‌های آماده فقط از منابع موتور (cfnew/Nexus) تغذیه می‌شوند؛ استخر ۶۹۶
+  // آی‌پی دیگر به‌صورت خودکار داخل ساب کاربران ریخته نمی‌شود. کاربر می‌تواند
+  // همان استخر را دستی از دکمهٔ «تصادفی» یا اسکنر به yx اضافه کند.
+  // آی‌پی‌های رسمی Anycast مشترک‌اند و منحصر به یک کاربر نیستند؛ اشتراک آن‌ها
+  // مشکلی ایجاد نمی‌کند و اتفاقاً باعث می‌شود همهٔ کاربران همان موتور را ببینند.
+  const ipv4Source = OFFICIAL_DIRECT_IPS.map(ip => ({ ip, cc: '', label: 'CF-Clean' }));
+  const ipv4Seen = new Set();
+  const ipv4 = [];
+  for (const item of mixShuffle(ipv4Source, random)) {
+    if (ipv4.length >= (options.ipv4Count ?? 12)) break;
+    const host = String(item.ip || '').toLowerCase();
+    if (!host || ipv4Seen.has(host)) continue;
+    ipv4Seen.add(host);
+    ipv4.push({ host, label: item.label, cc: item.cc });
+  }
+
+  const ipv6 = [];
+  for (const host of mixShuffle(OFFICIAL_DIRECT_IPV6, random)) {
+    if (ipv6.length >= (options.ipv6Count ?? 2)) break;
+    const key = String(host || '').toLowerCase();
+    if (!key || ipv6.includes(key)) continue;
+    ipv6.push(key);
+  }
+
+  const domainSeen = new Set();
+  const domains = [];
+  for (const item of mixShuffle(DIRECT_DOMAINS, random)) {
+    if (domains.length >= (options.domainCount ?? 6)) break;
+    const host = String(item.domain || '').toLowerCase();
+    if (!host || domainSeen.has(host)) continue;
+    domainSeen.add(host);
+    domains.push({ host, label: item.name || host });
+  }
+
+  const proxyIps = [];
+  for (const item of mixShuffle(EDGE_PROXY_IPS, random)) {
+    if (proxyIps.length >= (options.proxyIpCount ?? 6)) break;
+    const host = String(item.domain || '').toLowerCase();
+    if (!host || used.hosts.has(host)) continue;
+    used.hosts.add(host);
+    proxyIps.push({ host, label: item.region || 'ProxyIP' });
+  }
+
+  const socksFeeds = [];
+  for (const url of mixShuffle(GLOBAL_SOCKS5_SOURCES, random)) {
+    if (socksFeeds.length >= (options.socksFeedCount ?? 2)) break;
+    if (!url || used.urls.has(url)) continue;
+    used.urls.add(url);
+    socksFeeds.push(url);
+  }
+  const httpFeeds = [];
+  for (const url of mixShuffle(GLOBAL_HTTP_SOURCES, random)) {
+    if (httpFeeds.length >= (options.httpFeedCount ?? 2)) break;
+    if (!url || used.urls.has(url)) continue;
+    used.urls.add(url);
+    httpFeeds.push(url);
+  }
+
+  const autoYx = [
+    ...ipv4.map(item => `${item.host}#${item.label}`),
+    ...ipv6.map(host => `[${host}]#IPv6`),
+    ...domains.map(item => `${item.host}#${item.label}`)
+    // دامنه‌های ProxyIP عمداً در Address نود قرار نمی‌گیرند؛ فقط مقصد مسیر
+    // (proxyip= در path) هستند و Address باید یک آدرس واقعی برای پینگ باشد.
+  ];
+  const seenYx = new Set();
+  const yx = [...manualYx, ...autoYx].filter(line => {
+    const key = line.split('#')[0].trim().toLowerCase();
+    if (!key || seenYx.has(key)) return false;
+    seenYx.add(key);
+    return true;
+  }).join(',');
+  const yxURL = [...new Set([...manualUrls, ...socksFeeds, ...httpFeeds])].join(',');
+  return {
+    yx,
+    yxURL,
+    counts: {
+      ipv4: ipv4.length,
+      ipv6: ipv6.length,
+      domain: domains.length,
+      proxyIp: proxyIps.length,
+      socks: socksFeeds.length,
+      http: httpFeeds.length
+    }
+  };
+}
 
 export const USER_PRESETS = {
   'iran-fast': {
@@ -141,7 +288,7 @@ export const USER_PRESETS = {
     id: 'international',
     title: 'بین‌المللی — بدون فرگمنت',
     subtitle: 'اینترنت بدون محدودیت · سرعت حداکثری',
-    badges: ['بدون فرگمنت', 'خروجی مستقیم'],
+    badges: ['بدون فرگمنت', 'WARP MASQUE', 'خروجی مستقیم'],
     recommended: false,
     nodeScope: 'all',
     subNodeCount: 0,
@@ -174,6 +321,8 @@ export const USER_PRESETS = {
       proxyMode: 'manual_proxyip',
       proxyRegion: 'IAD',
       ipRotation: 'off',
+      warpMasque: 'yes',
+      warpMasqueCount: '2',
       tcp: 'yes',
       udp: 'yes'
     }
@@ -219,6 +368,9 @@ export const USER_PRESETS = {
       proxyRegion: 'DE',
       proxyMultiRegions: 'DE,NL,UK,FR,FI,SE,CH,SG,JP,KR,HK,IAD',
       ipRotation: 'off',
+      warp: 'no',
+      warpMl: 'no',
+      warpCount: '0',
       tcp: 'yes',
       udp: 'yes'
     }

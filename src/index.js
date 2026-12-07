@@ -3,7 +3,7 @@
 // مجهز به لایه دیتابیس D1، مدیریت چندکاربره، نام‌گذاری number+miliconfig و محافظ ضد خطای 1101
 // ============================================================================
 
-import { BRAND_NAME, DIRECT_DOMAINS, OFFICIAL_DIRECT_IPS, OFFICIAL_DIRECT_IPV6 } from './config/defaults.js';
+import { ADMIN_SUB_NODE_COUNT, BRAND_NAME, DIRECT_DOMAINS, OFFICIAL_DIRECT_IPS, OFFICIAL_DIRECT_IPV6 } from './config/defaults.js';
 import {
   ensureD1Schema,
   getOrCreateAdminPath,
@@ -20,13 +20,15 @@ import { handleWebSocketUpgrade, handleXhttpPostRequest } from './core/runtime.j
 import { warmEdgePool } from './core/edgePool.js';
 import { autoUpdateIfEnabled } from './core/updater.js';
 import {
-  COUNTRY_POOL_REFRESH_CODES,
   MULTI_COUNTRY_CODES,
+  buildWarpConfBundle,
+  buildWireGuardConf,
   generateUserNodesList,
   handleSubscriptionResponse,
   refreshCountryProxyPool
 } from './subscription/generator.js';
-import { isPrivateOrReservedTarget, timingSafeEqualStr } from './core/utils.js';
+import { buildWarpMasqueBundle } from './subscription/masqueBundle.js';
+import { buildZip, isPrivateOrReservedTarget, timingSafeEqualStr } from './core/utils.js';
 import { IP_POOL, IP_POOL_COUNTRIES, IP_POOL_SIZE, poolSubscriptionText } from './config/ipPool.js';
 import {
   handleAuthApi,
@@ -93,17 +95,12 @@ export default {
       } catch (e) {
         results.push({ update: { skipped: 'error', message: e?.message || String(e) } });
       }
-      // چرخش هوشمند ۳ کشور در هر نوبت کرون تا سقف ۵۰ درخواست فرعی کلودفلر هرگز
-      // شکسته نشود. فهرست شامل کشورهای MULTI و همهٔ کشورهای VIP بدون ProxyIP رسمی
-      // است تا سابلینک کشوری آن‌ها همیشه استخر خروجی تأییدشده داشته باشد و
-      // لوکیشن نودها ثابت بماند.
-      const refreshCodes = COUNTRY_POOL_REFRESH_CODES.length
-        ? COUNTRY_POOL_REFRESH_CODES
-        : MULTI_COUNTRY_CODES;
-      const slot = Math.floor(Date.now() / (10 * 60 * 1000)) % Math.max(1, refreshCodes.length);
-      const batchCodes = [0, 1, 2]
-        .map(offset => refreshCodes[(slot + offset) % refreshCodes.length])
-        .filter(Boolean);
+      // چرخش هوشمند ۲ کشور در هر نوبت کرون تا سقف ۵۰ درخواست فرعی کلودفلر هرگز شکسته نشود
+      const slot = Math.floor(Date.now() / (10 * 60 * 1000)) % Math.max(1, MULTI_COUNTRY_CODES.length);
+      const batchCodes = [
+        MULTI_COUNTRY_CODES[slot % MULTI_COUNTRY_CODES.length],
+        MULTI_COUNTRY_CODES[(slot + 1) % MULTI_COUNTRY_CODES.length]
+      ].filter(Boolean);
       for (const code of batchCodes) {
         try {
           results.push(await refreshCountryProxyPool(env, code));
@@ -451,7 +448,28 @@ export default {
           (pathParts.length === 2 && pathParts[1] === 'status')
         ) {
           const token = decodeURIComponent(pathParts[0] === 'status' ? pathParts[1] : pathParts[0]);
-          const userObj = await getUserByIdOrToken(env, token);
+          let userObj = await getUserByIdOrToken(env, token);
+          if (!userObj && isAdminAuthorizedPath(token, adminUuid, globalCfg.d)) {
+            userObj = allUsers[0] || {
+              id: 'mili-admin',
+              username: 'Admin',
+              subKey: adminUuid,
+              uuid: adminUuid,
+              subNodeCount: ADMIN_SUB_NODE_COUNT,
+              enabled: true,
+              status: 'active',
+              dataLimitGb: 0,
+              usedBytes: 0,
+              lifetimeBytes: 0,
+              requestCount: 0,
+              expireDays: 0,
+              expireAt: 0,
+              startOnFirstUse: true,
+              ipLimit: 50,
+              nodeScope: 'all',
+              config: globalCfg
+            };
+          }
           if (!userObj) {
             return new Response('کاربر مورد نظر یافت نشد', {
               status: 404,
@@ -480,8 +498,25 @@ export default {
             ? decodeURIComponent(pathParts.slice(1).join('/'))
             : decodeURIComponent(pathParts.slice(0, -1).join('/'));
 
-          // سابلینک فقط برای کاربرانی است که در پنل ساخته می‌شوند؛ مسیر مدیریت سابلینک ندارد.
-          const targetUser = await getUserByIdOrToken(env, token);
+          // مسیر مدیر همیشه با تنظیمات کل باید سرو شود، حتی اگر کاربری همان UUID را داشته باشد
+          const isAdminToken = isAdminAuthorizedPath(token, adminUuid, globalCfg.d);
+          let targetUser = isAdminToken ? null : await getUserByIdOrToken(env, token);
+          if (!targetUser && isAdminToken) {
+            targetUser = {
+              id: allUsers[0]?.id || null,
+              username: BRAND_NAME,
+              subKey: adminUuid,
+              uuid: adminUuid,
+              subNodeCount: ADMIN_SUB_NODE_COUNT,
+              enabled: true,
+              dataLimitGb: 0,
+              usedBytes: 0,
+              expireAt: 0,
+              nodeScope: 'all',
+              // ساب مدیر همهٔ پروتکل‌ها/ترکیب‌ها را دارد (VLESS + Trojan + XHTTP + Shadowsocks + WARP)
+              config: { ...globalCfg, ev: 'yes', et: 'yes', ex: 'yes', es: 'yes', warp: 'yes', warpPro: 'yes', warpMl: 'yes', warpMasque: 'yes', warpMasqueCount: globalCfg.warpMasqueCount || 3 }
+            };
+          }
           if (!targetUser) {
             return new Response(JSON.stringify({ error: 'شناسه اشتراک نامعتبر است' }), {
               status: 403,
@@ -495,9 +530,182 @@ export default {
           return await handleSubscriptionResponse(request, targetUser, url, env, ctx);
         }
 
+        // ۴-د-۲: دانلود مستقیم کانفیگ‌های WARP / WARP PRO / چندلوکیشن (AmneziaWG)
+        // /warp/<token>?format=zip|conf|json — بدون هیچ تنظیمی کار می‌کند؛
+        // حتی بدون توکن (آدرس /warp) هم یک بستهٔ آماده برمی‌گردد.
+        if (pathParts[0] === 'warp' && String(pathParts[1] || '').toLowerCase() === 'masque') {
+          // ساب/ZIP مستقل WARP MASQUE (HTTP/3) — جدا از بستهٔ وایرگارد
+          const masqueToken = decodeURIComponent(pathParts.slice(2).join('/'));
+          let masqueUser = null;
+          if (masqueToken && !isAdminAuthorizedPath(masqueToken, adminUuid, globalCfg.d)) {
+            masqueUser = await getUserByIdOrToken(env, masqueToken);
+            if (!masqueUser) {
+              return new Response(JSON.stringify({ error: 'شناسه نامعتبر است' }), {
+                status: 403,
+                headers: { 'Content-Type': 'application/json; charset=utf-8' }
+              });
+            }
+          }
+          const masqueCfg = { ...globalCfg, ...((masqueUser && masqueUser.config) || {}), warpMasque: 'yes' };
+          const masqueFormat = String(url.searchParams.get('format') || 'zip').toLowerCase();
+          const bundle = await buildWarpMasqueBundle(masqueCfg, { seed: masqueUser?.uuid || 'public' });
+          const pick = (name, type, fileName) => {
+            const file = bundle.files.find(item => item.name === name);
+            return new Response(file ? file.data : '', {
+              status: file ? 200 : 404,
+              headers: {
+                'Content-Type': type,
+                'Content-Disposition': `inline; filename="${fileName}"`,
+                'Access-Control-Allow-Origin': '*',
+                'Cache-Control': 'no-store'
+              }
+            });
+          };
+          if (['clash', 'yaml', 'mihomo', 'meta'].includes(masqueFormat)) {
+            return pick('WARP-masque.yaml', 'text/yaml; charset=utf-8', 'WARP-masque.yaml');
+          }
+          if (['json', 'sub', 'nodes'].includes(masqueFormat)) {
+            return pick('WARP-masque.json', 'application/json; charset=utf-8', 'WARP-masque.json');
+          }
+          if (['links', 'txt', 'text', 'conf'].includes(masqueFormat)) {
+            return pick('endpoints.txt', 'text/plain; charset=utf-8', 'masque-endpoints.txt');
+          }
+          return new Response(buildZip(bundle.files), {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/zip',
+              'Content-Disposition': 'attachment; filename="miliconfig-warp-masque.zip"',
+              'Cache-Control': 'no-store'
+            }
+          });
+        }
+
+        if (pathParts[0] === 'warp') {
+          const warpToken = decodeURIComponent(pathParts.slice(1).join('/'));
+          let warpUser = null;
+          if (warpToken) {
+            const isAdminToken = isAdminAuthorizedPath(warpToken, adminUuid, globalCfg.d);
+            if (!isAdminToken) {
+              warpUser = await getUserByIdOrToken(env, warpToken);
+              if (!warpUser) {
+                return new Response(JSON.stringify({ error: 'شناسه نامعتبر است' }), {
+                  status: 403,
+                  headers: { 'Content-Type': 'application/json; charset=utf-8' }
+                });
+              }
+            }
+          }
+          const warpCfg = { ...globalCfg, ...((warpUser && warpUser.config) || {}) };
+          // قالب خروجی: اگر format داده شده همان، وگرنه از روی User-Agent کلاینت
+          // تشخیص داده می‌شود. پیش‌فرض base64 است چون تقریباً همهٔ کلاینت‌ها
+          // (v2rayN، NekoBox، Shadowrocket، Hiddify) آن را می‌خوانند؛ کلاینت‌های
+          // Clash/Mihomo و sing-box نسخهٔ اختصاصی خودشان را می‌گیرند.
+          const formatParam = String(url.searchParams.get('format') || '').toLowerCase();
+          const warpUa = String(request.headers.get('User-Agent') || '').toLowerCase();
+          const detectWarpFormat = () => {
+            if (new RegExp("clash|mihomo|flclash|stash|verge").test(warpUa)) return 'clash';
+            if (new RegExp("sing-?box|hiddify|sfa|sfi|sfm|karing").test(warpUa)) return 'singbox';
+            return 'base64';
+          };
+          // فرمت‌های شناخته‌شده؛ هر مقدار ناشناخته به قالب کلاینت برمی‌گردد (نه ZIP)
+          const KNOWN_WARP_FORMATS = new Set([
+            'zip', 'clash', 'yaml', 'mihomo', 'singbox', 'sing-box', 'sb', 'hiddify', 'karing', 'json-sub',
+            'base64', 'sub', 'v2ray', 'v2rayng', 'nekobox', 'shadowrocket', 'text', 'txt64',
+            'conf', 'wg', 'txt', 'links', 'json'
+          ]);
+          const format = KNOWN_WARP_FORMATS.has(formatParam) ? formatParam : detectWarpFormat();
+          // پارامترهای مبهم‌سازی و ترتیب اندپوینت‌ها با شناسهٔ کاربر ساخته می‌شود
+          // تا بستهٔ هر کاربر منحصر به فرد باشد.
+          const bundle = await buildWarpConfBundle(warpCfg, { seed: warpUser?.uuid || 'public' });
+          if (format === 'links') {
+            const linksFile = bundle.files.find(file => file.name === 'links.txt');
+            return new Response(linksFile ? linksFile.data : '', {
+              status: 200,
+              headers: {
+                'Content-Type': 'text/plain; charset=utf-8',
+                // inline: بعضی کلاینت‌ها فایل attachment را به‌جای سابلینک پارس نمی‌کنند
+                'Content-Disposition': 'inline; filename="miliconfig-warp-links.txt"',
+                'Access-Control-Allow-Origin': '*',
+                'Cache-Control': 'no-store'
+              }
+            });
+          }
+          const pickFormat = (name, type, fileName) => {
+            const file = bundle.files.find(item => item.name === name);
+            return new Response(file ? file.data : '', {
+              status: file ? 200 : 404,
+              headers: {
+                'Content-Type': type,
+                'Content-Disposition': `inline; filename="${fileName}"`,
+                'Access-Control-Allow-Origin': '*',
+                'profile-update-interval': '12',
+                'Cache-Control': 'no-store'
+              }
+            });
+          };
+          if (format === 'clash' || format === 'yaml' || format === 'mihomo') {
+            return pickFormat('WARP-clash.yaml', 'text/yaml; charset=utf-8', 'miliconfig-warp-clash.yaml');
+          }
+          if (format === 'singbox' || format === 'sing-box' || format === 'sb' || format === 'hiddify' || format === 'karing' || format === 'json-sub') {
+            return pickFormat('WARP-singbox.json', 'application/json; charset=utf-8', 'miliconfig-warp-singbox.json');
+          }
+          if (
+            format === 'base64' || format === 'sub' || format === 'v2ray' ||
+            format === 'v2rayng' || format === 'nekobox' || format === 'shadowrocket' ||
+            format === 'text' || format === 'txt64'
+          ) {
+            return pickFormat('WARP-sub-base64.txt', 'text/plain; charset=utf-8', 'miliconfig-warp-base64.txt');
+          }
+          if (format === 'conf' || format === 'wg' || format === 'txt') {
+            return new Response(buildWireGuardConf(bundle.config, 'WARP'), {
+              status: 200,
+              headers: {
+                'Content-Type': 'text/plain; charset=utf-8',
+                'Content-Disposition': 'inline; filename="WARP.conf"',
+                'Access-Control-Allow-Origin': '*',
+                'Cache-Control': 'no-store'
+              }
+            });
+          }
+          if (format === 'json') {
+            return new Response(JSON.stringify({ success: true, config: bundle.config, files: bundle.files.map(f => f.name) }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }
+            });
+          }
+          return new Response(buildZip(bundle.files), {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/zip',
+              'Content-Disposition': 'attachment; filename="miliconfig-warp.zip"',
+              'Cache-Control': 'no-store'
+            }
+          });
+        }
+
         // ۴-هـ: دسترسی به پنل مدیریت ادمین یا صفحه وضعیت کاربر با /{token}
         const fullCleanPath = normalizeCleanPath(url.pathname);
         if (isAdminAuthorizedPath(fullCleanPath, adminUuid, globalCfg.d)) {
+          if (url.searchParams.get('view') === 'status') {
+            const adminUser = allUsers[0] || {
+              id: 'mili-admin',
+              username: BRAND_NAME,
+              subKey: adminUuid,
+              uuid: adminUuid,
+              subNodeCount: ADMIN_SUB_NODE_COUNT,
+              enabled: true,
+              config: { ...globalCfg, ev: 'yes', et: 'yes', ex: 'yes', es: 'yes', warp: 'yes', warpPro: 'yes', warpMl: 'yes', warpMasque: 'yes', warpMasqueCount: globalCfg.warpMasqueCount || 3 }
+            };
+            const nodes = await generateUserNodesList(adminUser, url.hostname, {
+              limit: adminUser.subNodeCount,
+              waitUntil: ctx && typeof ctx.waitUntil === 'function' ? ctx.waitUntil.bind(ctx) : null
+            });
+            return new Response(renderUserStatusPageHtml(adminUser, nodes, request.url), {
+              status: 200,
+              headers: { 'Content-Type': 'text/html; charset=utf-8' }
+            });
+          }
+
           // ورود واقعی: بدون کوکی نشست معتبر، پنل نمایش داده نمی‌شود (رفع باگ رمز/امنیت)
           const sessionOk = await verifyAdminSession(env, readCookie('mili_auth'));
           if (!sessionOk) {
