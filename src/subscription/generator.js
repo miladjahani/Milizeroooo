@@ -31,7 +31,7 @@ import {
   getPlacementRegion,
   getProxyIpRegion,
   isEnabledValue,
-  normalizeAlpn,
+  WS_NODE_ALPN,
   normalizeEffectiveConfig,
   normalizePlacementValue,
   normalizeProxyMode,
@@ -999,7 +999,6 @@ function buildVlessLinks(list, userUuid, workerHost, cfg, wkOverride = '') {
   const defaultHttps = [443];
   const defaultHttp = disableNonTls ? [] : [80];
   const links = [];
-  const alpn = normalizeAlpn(cfg.alpn);
   const echValue = buildEchParamValue(cfg);
   const fragmentValue = cfg.fragmentValue || '';
 
@@ -1031,9 +1030,8 @@ function buildVlessLinks(list, userUuid, workerHost, cfg, wkOverride = '') {
           type: 'ws',
           host: nodeHost,
           path: itemPath,
-          alpn: alpn || 'h2,http/1.1'
+          alpn: WS_NODE_ALPN
         });
-        if (alpn) params.set('alpn', alpn);
         if (echValue) params.set('ech', echValue);
         if (fragmentValue) params.set('fragment', fragmentValue);
         links.push(makeNodeEntry(`vless://${userUuid}@${safeAddr}:${port}?${params.toString()}#${encodeURIComponent(nodeName)}`, 'vless', rawHost, item, tls));
@@ -1124,7 +1122,6 @@ function buildTrojanLinks(list, userUuid, workerHost, cfg, wkOverride = '') {
   const defaultHttp = disableNonTls ? [] : [80];
   const links = [];
   const password = (cfg.tp && String(cfg.tp).trim()) || userUuid;
-  const alpn = normalizeAlpn(cfg.alpn);
   const echValue = buildEchParamValue(cfg);
   const fragmentValue = cfg.fragmentValue || '';
 
@@ -1154,9 +1151,8 @@ function buildTrojanLinks(list, userUuid, workerHost, cfg, wkOverride = '') {
             type: 'ws',
             host: nodeHost,
             path: itemPath,
-            alpn: alpn || 'h2,http/1.1'
+            alpn: WS_NODE_ALPN
           });
-          if (alpn) params.set('alpn', alpn);
           if (echValue) params.set('ech', echValue);
           if (fragmentValue) params.set('fragment', fragmentValue);
           links.push(makeNodeEntry(`trojan://${encodeURIComponent(password)}@${safeAddr}:${port}?${params.toString()}#${encodeURIComponent(nodeName)}`, 'trojan', rawHost, item, tls));
@@ -1178,7 +1174,6 @@ function buildTrojanLinks(list, userUuid, workerHost, cfg, wkOverride = '') {
 function buildXhttpLinks(list, userUuid, workerHost, cfg) {
   const links = [];
   const shortPath = String(userUuid || '').substring(0, 8);
-  const alpn = normalizeAlpn(cfg.alpn);
   const echValue = buildEchParamValue(cfg);
   const fragmentValue = cfg.fragmentValue || '';
   const { header: xPadHeader, key: xPadKey } = getXhttpPaddingMeta(userUuid);
@@ -1223,7 +1218,7 @@ function buildXhttpLinks(list, userUuid, workerHost, cfg) {
           xPaddingKey: xPadKey
         })
       );
-      if (alpn) params.set('alpn', alpn);
+      params.set('alpn', WS_NODE_ALPN);
       if (echValue) params.set('ech', echValue);
       if (fragmentValue) params.set('fragment', fragmentValue);
       links.push(makeNodeEntry(`vless://${userUuid}@${safeAddr}:${port}?${params.toString()}#${encodeURIComponent(nodeName)}`, 'xhttp', rawHost, item, true));

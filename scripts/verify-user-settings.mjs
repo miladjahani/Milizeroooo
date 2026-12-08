@@ -116,8 +116,11 @@ check(
   const withFrag = await build({ frag: 'yes', fragmentPreset: 'mci' });
   check('فرگمنت', !noFrag.some(l => String(l).includes('fragment=')) && tlsOnly(withFrag).every(l => String(l).includes('fragment=')));
 
+  // نودهای WebSocket باید فقط http/1.1 اعلام کنند؛ اگر h2 در ALPN باشد،
+  // کلادفلر h2 را انتخاب می‌کند و ارتقای WebSocket هرگز کامل نمی‌شود (همهٔ
+  // نودها در کلاینت تایم‌اوت می‌شوند).
   const alpn = await build({ alpn: 'h2,http/1.1' });
-  check('ALPN', tlsOnly(alpn).every(l => parseLink(l).searchParams.get('alpn') === 'h2,http/1.1'));
+  check('ALPN نود WS', tlsOnly(alpn).every(l => parseLink(l).searchParams.get('alpn') === 'http/1.1'));
 
   const fp = await build({ fp: 'firefox' });
   check('اثر انگشت TLS', tlsOnly(fp).every(l => parseLink(l).searchParams.get('fp') === 'firefox'));
