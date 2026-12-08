@@ -4,7 +4,7 @@
 // ============================================================================
 
 import { connect as cfConnect } from 'cloudflare:sockets';
-import { PROXYIP_FALLBACKS, countryProxyCandidates, resolveProxyIpValue } from '../config/defaults.js';
+import { PROXYIP_FALLBACKS, resolveProxyIpValue } from '../config/defaults.js';
 import { isPrivateOrReservedTarget, isValidUuid, parseAddressAndPort, sha224Hex, sharedDecoder, timingSafeEqualStr } from './utils.js';
 import { getXhttpPaddingMeta, selectFallbackProxyAddress } from '../subscription/generator.js';
 import { recordUserActivity } from '../db/d1.js';
@@ -29,10 +29,10 @@ const FIRST_BYTE_TIMEOUT = 3500;
 
 // زنجیرهٔ fallback: مقصد اول، سپس Oracle و BPB. این فهرست فقط وقتی استفاده
 // می‌شود که مسیر نود proxyip داشته باشد؛ مسیر مستقیم/آدرس‌های دستی دست نمی‌خورند.
-function proxyIpFallbackChain(primary = '', extras = PROXYIP_FALLBACKS) {
+function proxyIpFallbackChain(primary = '') {
   const list = [];
   const seen = new Set();
-  for (const value of [primary, ...extras]) {
+  for (const value of [primary, ...PROXYIP_FALLBACKS]) {
     const text = String(value || '').trim();
     if (!text) continue;
     const key = text.toLowerCase();
@@ -849,17 +849,7 @@ async function establishOutboundAndPipe(
   const fallbackAddr = String(effectiveCfg.p || '').trim()
     ? resolveProxyIpValue(effectiveCfg.p, requestColo)
     : '';
-  // نود کشوری (cc + proxyip): خروجی باید واقعاً همان کشور باشد؛ پس فقط
-  // مقصدهای همان کشور جایگزین می‌شوند و پراکسی کشور دیگر (Oracle/BPB) هرگز
-  // وسط کار نمی‌آید. نتیجه: برچسب کشور هیچ‌وقت دروغ نمی‌شود.
-  const egressCc = /^[A-Z]{2}$/.test(String(effectiveCfg.egressCc || '').trim().toUpperCase())
-    ? String(effectiveCfg.egressCc).trim().toUpperCase()
-    : '';
-  const egressLock = Boolean(egressCc && fallbackAddr);
-  const fallbackCandidates = proxyIpFallbackChain(
-    fallbackAddr,
-    egressLock ? countryProxyCandidates(egressCc) : PROXYIP_FALLBACKS
-  );
+  const fallbackCandidates = proxyIpFallbackChain(fallbackAddr);
   const workerRegion = String(effectiveCfg.placementColo || effectiveCfg.wk || 'CF').trim().toUpperCase();
   const enableRegionMatch = (effectiveCfg.rm || '').toLowerCase() !== 'no';
   const qjMode = (effectiveCfg.qj || '').toLowerCase();
@@ -956,12 +946,6 @@ async function establishOutboundAndPipe(
       closeSocketSafe(ws);
       return;
     }
-    // نود کشوردار: فقط پراکسی‌های همان کشور دوباره امتحان می‌شوند؛ رفتن به
-    // مسیر مستقیم یعنی خروج از کشور دیگر با برچسب دروغ، پس بسته می‌شود.
-    if (egressLock) {
-      if (!(await connectFallbackRoute(false))) closeSocketSafe(ws);
-      return;
-    }
     // بستن ناگهانی مقصد: اول همان مقصد اصلی را یک بار دیگر امتحان کن؛ اگر نشد،
     // مسیر جایگزین (ProxyIP) فقط وقتی معنا دارد که بستهٔ کلاینت TLS با SNI باشد.
     if (mode === 'close' && !(downgradeEnabled && proxyEnabled)) {
@@ -987,16 +971,6 @@ async function establishOutboundAndPipe(
     } else {
       if (!(await connectFallbackRoute(proxyEnabled))) closeSocketSafe(ws);
     }
-  }
-
-  // برای نود کشوردار، اول ProxyIP همان کشور امتحان می‌شود تا رنگ خروجی
-  // واقعاً همان کشور باشد؛ ترتیب قبلی «مستقیم اول» باعث می‌شد همهٔ کشورها
-  // عملاً از Colo نزدیک ایران خارج شوند. اگر هیچ پراکسی همان کشور جواب نداد،
-  // اتصال بسته می‌شود تا کاربر نود با کشور دروغین نگیرد.
-  if (egressLock && !proxyEnabled && fallbackCandidates.length && hasTlsClientHello(firstPacket)) {
-    if (await connectFallbackRoute(false)) return;
-    closeSocketSafe(ws);
-    return;
   }
 
   // مسیر مستقیم اولویت دارد تا نود حتی وقتی ProxyIP کند/مسدود است پینگ بدهد؛
@@ -1031,8 +1005,6 @@ export async function handleWebSocketUpgrade(request, env, ctx, globalCfg, allUs
   // نود کشوری (cc + s): اگر پروکسی از کار بیفتد هرگز بی‌صدا به مسیر مستقیم
   // کلادفلر سقوط نمی‌کند (رنگ خروجی به کشور دیگری نمی‌پرد)، فقط اتصال بسته می‌شود.
   const countryProxyLock = Boolean(queryS && /^[A-Za-z]{2}$/.test(queryCc));
-  // نود کشوردار با ProxyIP مسیر: کشور خروجی باید واقعاً همان cc باشد.
-  const egressCcLock = /^[A-Za-z]{2}$/.test(queryCc) ? queryCc.toUpperCase() : '';
 
   // تابع تشخیص کاربر بر اساس UUID در VLESS
   function resolveVlessUser(incomingUuid) {
@@ -1254,8 +1226,7 @@ export async function handleWebSocketUpgrade(request, env, ctx, globalCfg, allUs
                 ...(queryRm ? { rm: queryRm } : {}),
                 ...(queryS ? { s: queryS } : {}),
                 ...(queryPl ? { placementColo: queryPl } : {}),
-                ...(countryProxyLock ? { qj: 'only' } : {}),
-                ...(egressCcLock ? { egressCc: egressCcLock } : {})
+                ...(countryProxyLock ? { qj: 'only' } : {})
               };
               if (vlessRes.isUDP) {
                 if (vlessRes.port === 53) isDnsSession = true;
@@ -1296,8 +1267,7 @@ export async function handleWebSocketUpgrade(request, env, ctx, globalCfg, allUs
                 ...(queryRm ? { rm: queryRm } : {}),
                 ...(queryS ? { s: queryS } : {}),
                 ...(queryPl ? { placementColo: queryPl } : {}),
-                ...(countryProxyLock ? { qj: 'only' } : {}),
-                ...(egressCcLock ? { egressCc: egressCcLock } : {})
+                ...(countryProxyLock ? { qj: 'only' } : {})
               };
               await establishOutboundAndPipe(
                 trojanRes.addressType,
@@ -1333,8 +1303,7 @@ export async function handleWebSocketUpgrade(request, env, ctx, globalCfg, allUs
                 ...(queryRm ? { rm: queryRm } : {}),
                 ...(queryS ? { s: queryS } : {}),
                 ...(queryPl ? { placementColo: queryPl } : {}),
-                ...(countryProxyLock ? { qj: 'only' } : {}),
-                ...(egressCcLock ? { egressCc: egressCcLock } : {})
+                ...(countryProxyLock ? { qj: 'only' } : {})
               };
               await establishOutboundAndPipe(
                 ssAead.header.addressType,
@@ -1381,8 +1350,7 @@ export async function handleWebSocketUpgrade(request, env, ctx, globalCfg, allUs
                     ...(queryRm ? { rm: queryRm } : {}),
                     ...(queryS ? { s: queryS } : {}),
                     ...(queryPl ? { placementColo: queryPl } : {}),
-                    ...(countryProxyLock ? { qj: 'only' } : {}),
-                ...(egressCcLock ? { egressCc: egressCcLock } : {})
+                    ...(countryProxyLock ? { qj: 'only' } : {})
                   };
                   await establishOutboundAndPipe(
                     ssRes.addressType,
@@ -1586,16 +1554,9 @@ export async function handleXhttpPostRequest(request, env, ctx, globalCfg, allUs
     || '';
   const queryPlRaw = String(requestUrl.searchParams.get('pl') || '').trim().toUpperCase();
   const queryPl = /^[A-Z]{3}$/.test(queryPlRaw) ? queryPlRaw : '';
-  // نود کشوردار xHTTP: خروجی باید واقعاً همان کشور باشد.
-  const queryCcRaw = String(requestUrl.searchParams.get('cc') || '').trim().toUpperCase();
-  const queryCc = /^[A-Z]{2}$/.test(queryCcRaw) ? queryCcRaw : '';
   const userCfg = { ...globalCfg, ...(matchedUser?.config || {}), ...(queryPl ? { placementColo: queryPl } : {}) };
   const primaryProxy = resolveProxyIpValue(rawProxy || userCfg.p || '', requestColo);
-  const countryLock = Boolean(queryCc && primaryProxy);
-  const proxyCandidates = proxyIpFallbackChain(
-    rawProxy || userCfg.p ? primaryProxy : '',
-    countryLock ? countryProxyCandidates(queryCc) : PROXYIP_FALLBACKS
-  );
+  const proxyCandidates = proxyIpFallbackChain(rawProxy || userCfg.p ? primaryProxy : '');
   const tryConnect = async (host, port) => {
     try {
       return await connectRacedSocket(host, port, request.fetcher, 1);
@@ -1616,8 +1577,7 @@ export async function handleXhttpPostRequest(request, env, ctx, globalCfg, allUs
       if (remoteSocket) break;
     }
   }
-  // نود کشوردار فقط از پراکسی همان کشور وصل می‌شود؛ مستقیم/کشور دیگر نه.
-  if (!remoteSocket && !countryLock) {
+  if (!remoteSocket) {
     remoteSocket = await tryConnect(parsedHeader.hostname, parsedHeader.port);
   }
   if (!remoteSocket && proxyCandidates.length) {
@@ -1628,7 +1588,7 @@ export async function handleXhttpPostRequest(request, env, ctx, globalCfg, allUs
       if (remoteSocket) break;
     }
   }
-  if (!remoteSocket && !countryLock) {
+  if (!remoteSocket) {
     const fb = await selectFallbackProxyAddress(userCfg.placementColo || userCfg.wk || 'CF', true);
     if (fb) remoteSocket = await tryConnect(fb.domain, fb.port || parsedHeader.port);
   }
