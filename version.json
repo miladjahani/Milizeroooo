@@ -1,13 +1,13 @@
 {
-  "version": "3.20.5",
-  "build": "2026-12-08.1",
-  "publishedAt": "2026-12-08T09:10:00.000Z",
+  "version": "3.20.6",
+  "build": "2026-12-08.2",
+  "publishedAt": "2026-12-08T10:30:00.000Z",
   "bundle": "https://raw.githubusercontent.com/miladjahani/Milizeroooo/main/_worker.js",
   "repo": "https://github.com/miladjahani/Milizeroooo",
   "notes": [
-    "رفع مشکل «هیچ نودی پینگ نمی‌دهد»: روی نودهای WebSocket/xHTTP دیگر h2 در ALPN اعلام نمی‌شود",
-    "کلادفلر وقتی h2 در فهرست ALPN باشد همان را انتخاب می‌کند و ارتقای WebSocket (یک درخواست HTTP/1.1) هرگز کامل نمی‌شود؛ حالا همهٔ نودها فقط alpn=http/1.1 می‌گیرند",
-    "این اصلاح روی لینک‌های VLESS، Trojan، xHTTP و خروجی‌های Clash/Sing-box/Surge اعمال می‌شود",
-    "حجم باندل همچنان زیر یک مگابایت است (حدود ۹۸۵ کیلوبایت)"
+    "بازگشت به رفتار مستقیم-اول برای نودهای کشوری تا ProxyIP اتصال را مسدود نکند",
+    "حفظ حذف OpenVPN و ZIPها و حجم باندل زیر یک مگابایت",
+    "حفظ ALPN=http/1.1 روی نودهای WebSocket/xHTTP",
+    "حفظ پنهان‌سازی ProxyIP با توکن px.*"
   ]
 }
