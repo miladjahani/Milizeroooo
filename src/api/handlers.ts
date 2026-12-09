@@ -27,10 +27,10 @@ import {
   HIGH_YIELD_PROXY_SOURCES,
   PROXY_FEED_REGISTRY,
   getFeedKind
-} from '../config/defaults.js';
-import { NEXUS_COUNTRY_PROXY_BASE, NEXUS_IPV4_SOURCES } from '../config/sources.js';
-import { USER_PRESETS } from '../config/presets.js';
-import { IP_POOL, IP_POOL_COUNTRIES, IP_POOL_COUNTRY_NAMES } from '../config/ipPool.js';
+} from '../config/defaults.ts';
+import { NEXUS_COUNTRY_PROXY_BASE, NEXUS_IPV4_SOURCES } from '../config/sources.ts';
+import { USER_PRESETS } from '../config/presets.ts';
+import { IP_POOL, IP_POOL_COUNTRIES, IP_POOL_COUNTRY_NAMES } from '../config/ipPool.ts';
 import {
   applyUpdate,
   checkForUpdate,
@@ -40,8 +40,8 @@ import {
   resolveAccountId,
   resolveScriptName,
   verifyUpdateToken
-} from '../core/updater.js';
-import { getRandomBytesSafe, isPrivateOrReservedTarget, isValidDomain, isValidIpAddress, md5Hex, normalizeNodeHost, parseAddressAndPort, timingSafeEqualStr } from '../core/utils.js';
+} from '../core/updater.ts';
+import { getRandomBytesSafe, isPrivateOrReservedTarget, isValidDomain, isValidIpAddress, md5Hex, normalizeNodeHost, parseAddressAndPort, timingSafeEqualStr } from '../core/utils.ts';
 import {
   addAuditLog,
   buildAdminSessionToken,
@@ -67,9 +67,8 @@ import {
   setAdminPassword,
   updateUser,
   verifyAdminPassword
-} from '../db/d1.js';
-import { generateUserNodesList } from '../subscription/generator.js';
-import { connect } from 'cloudflare:sockets';
+} from '../db/d1.ts';
+import { generateUserNodesList } from '../subscription/generator.ts';
 
 function jsonResponse(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -85,7 +84,7 @@ function jsonResponse(data, status = 200) {
 }
 
 // حذف اطلاعات حساس (هش رمز مدیر) از پاسخ‌های API
-function sanitizeConfigForClient(raw = {}) {
+function sanitizeConfigForClient(raw: MiliRecord = {}) {
   const copy = { ...(raw || {}) };
   delete copy.adminPasswordHash;
   delete copy.admin_password_hash;
@@ -688,7 +687,7 @@ export async function handleConfigApi(request, env) {
 // ۱-ب. Placement واقعی کلودفلر: خواندن و اعمال روی خود Worker از طریق API.
 // این کار با تنظیم «منطقهٔ خروجی» پنل فرق دارد: آن ProxyIP مسیر است و این
 // placement واقعی Worker در شبکهٔ کلادفلر را تغییر می‌دهد.
-async function resolvePlacementTarget(env = {}, request) {
+async function resolvePlacementTarget(env: MiliRecord = {}, request) {
   const token = String(env?.CF_API_TOKEN || env?.CLOUDFLARE_API_TOKEN || '').trim();
   if (!token) {
     return { ok: false, message: 'برای اعمال Placement واقعی، کلید CF_API_TOKEN را در متغیرهای Worker تعریف کنید.' };
@@ -722,7 +721,7 @@ export async function handlePlacementApi(request, env) {
   if (request.method === 'GET') {
     try {
       const resp = await fetch(endpoint, { headers });
-      const data = await resp.json().catch(() => ({}));
+      const data: MiliRecord = await resp.json().catch(() => ({}));
       if (!resp.ok || data.success === false) {
         const err = data?.errors?.[0]?.message || `HTTP ${resp.status}`;
         return jsonResponse({ success: false, message: 'خواندن Placement ناموفق بود: ' + err }, 502);
@@ -738,7 +737,7 @@ export async function handlePlacementApi(request, env) {
     }
   }
   if (request.method !== 'POST') return jsonResponse({ success: false, message: 'Method not allowed' }, 405);
-  let body = {};
+  let body: MiliRecord = {};
   try { body = await request.json(); } catch (_e) {}
   const mode = String(body.mode || 'smart').toLowerCase();
   let placement = null;
@@ -762,7 +761,7 @@ export async function handlePlacementApi(request, env) {
       // قرارداد Cloudflare: placement داخل شیء settings فرستاده می‌شود.
       body: JSON.stringify({ settings: { placement } })
     });
-    const data = await resp.json().catch(() => ({}));
+    const data: MiliRecord = await resp.json().catch(() => ({}));
     if (!resp.ok || data.success === false) {
       const err = data?.errors?.[0]?.message || `HTTP ${resp.status}`;
       return jsonResponse({ success: false, message: 'اعمال Placement ناموفق بود: ' + err }, 502);
@@ -801,19 +800,19 @@ export async function handleUpdateApi(request, env) {
   }
 
   if (request.method === 'GET') {
-    const info = await checkForUpdate(cfg, env, { token, scriptName: inferScriptName(hostScriptName) });
+    const info: MiliRecord = await checkForUpdate(cfg, env, { token, scriptName: inferScriptName(hostScriptName) });
     return jsonResponse({ ...info, tokenSource: source });
   }
 
   if (request.method === 'POST') {
-    let body = {};
+    let body: MiliRecord = {};
     try { body = await request.json(); } catch (_e) {}
     const action = String(body?.action || 'check').toLowerCase();
     if (action === 'check') {
       return jsonResponse(await checkForUpdate(cfg, env, { force: true, token, scriptName: inferScriptName(hostScriptName) }));
     }
     if (action === 'apply') {
-      const result = await applyUpdate(cfg, env, {
+      const result: MiliRecord = await applyUpdate(cfg, env, {
         force: body?.force === true,
         token,
         hostScriptName
@@ -858,7 +857,7 @@ export async function handleAutoUpdateSetupApi(request, env) {
   if (request.method === 'OPTIONS') return jsonResponse({ ok: true });
   if (request.method !== 'POST') return jsonResponse({ error: 'Method not allowed' }, 405);
   const clientIp = request.headers.get('CF-Connecting-IP') || '127.0.0.1';
-  let body = {};
+  let body: MiliRecord = {};
   try { body = await request.json(); } catch (_e) {}
   const action = String(body?.action || 'check').toLowerCase();
   const cfg = await loadGlobalConfig(env);
@@ -895,7 +894,7 @@ export async function handleAutoUpdateSetupApi(request, env) {
       return jsonResponse({ success: false, error: 'INVALID_TOKEN', message: verified.error || 'کلید ورکر معتبر نیست.' }, 400);
     }
     const account = await resolveAccountId(envToken, cfg.cfAccountId || '');
-    const patch = { autoUpdate: 'yes' };
+    const patch: MiliRecord = { autoUpdate: 'yes' };
     if (account.accountId && !cfg.cfAccountId) patch.cfAccountId = account.accountId;
     if (scriptGuess && !cfg.cfScriptName) patch.cfScriptName = scriptGuess;
     const saved = await saveGlobalConfig(env, patch);
@@ -1485,7 +1484,7 @@ const SCAN_FAMILY_SOURCES = {
 };
 
 // گرو‌ه‌های اپراتوری زندهٔ cfnew (移动/联通/电信/多线/IPv6) — با همان کلید md5
-async function fetchCfnewIspGroups(cfg = {}) {
+async function fetchCfnewIspGroups(cfg: MiliRecord = {}) {
   try {
     const time = String(Date.now());
     const inner = await md5Hex(CFNEW_API_SECRET);
@@ -1494,7 +1493,7 @@ async function fetchCfnewIspGroups(cfg = {}) {
       headers: { 'User-Agent': 'Mozilla/5.0' }
     });
     if (!res.ok) return { ok: false, status: res.status, groups: [] };
-    const data = await res.json().catch(() => null);
+    const data: MiliRecord = await res.json().catch(() => null);
     const groups = data && data.data ? data.data : null;
     if (!groups) return { ok: false, status: res.status, groups: [] };
     const out = [];
@@ -1535,7 +1534,7 @@ async function readCfnewFamilySources(family, timeoutMs = 4500, sourcesOverride 
 }
 
 // اسکن مخازن cfnew: IPv4 / IPv6 / دامنه / ProxyIP + گروه‌های اپراتوری youuin
-async function scanCfnewMode({ mode, limit = 10, region = '', cfg = {} }) {
+async function scanCfnewMode({ mode, limit = 10, region = '', cfg = {} }: MiliRecord) {
   const startedAt = Date.now();
   const family = mode === 'proxyip' ? 'proxyip' : mode === 'domain' ? 'domain' : mode;
   const engine = String(cfg.sourceEngine || 'cfnew').toLowerCase() === 'nexus' ? 'nexus' : 'cfnew';
@@ -1838,7 +1837,7 @@ export async function handleScannerApi(request, env) {
     const kindFilter = String(url.searchParams.get('kind') || '').toLowerCase();
     let feeds = PROXY_FEED_REGISTRY.slice();
     if (scope === 'global' || scope === 'country') feeds = feeds.filter(feed => feed.scope === scope);
-    if (countryFilter) feeds = feeds.filter(feed => feed.country === countryFilter);
+    if (countryFilter) feeds = feeds.filter((feed: MiliRecord) => feed.country === countryFilter);
     if (kindFilter) feeds = feeds.filter(feed => feed.kind === kindFilter);
     return jsonResponse({
       success: true,
@@ -2089,7 +2088,7 @@ export async function handleScannerApi(request, env) {
       const verifiedProxies = [];
       let testedCount = 0;
       // آمار دلیل ردشدن‌ها — برای این‌که معلوم باشد مشکل «کد» است یا «خشک بودن استخر»
-      const failures = {};
+      const failures: MiliRecord = {};
 
       await runLimited(pool, MAX_PARALLEL_SOCKETS, async candidate => {
         if (verifiedProxies.length >= limit || Date.now() > scanDeadline) return;

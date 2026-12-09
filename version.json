@@ -1,13 +1,15 @@
 {
-  "version": "3.20.6",
-  "build": "2026-12-08.2",
-  "publishedAt": "2026-12-08T10:30:00.000Z",
+  "version": "3.21.0",
+  "build": "2026-12-09.1",
+  "publishedAt": "2026-12-09T09:00:00.000Z",
   "bundle": "https://raw.githubusercontent.com/miladjahani/Milizeroooo/main/_worker.js",
   "repo": "https://github.com/miladjahani/Milizeroooo",
+  "deployRepo": "https://github.com/miladjahani/Milisteghrarcf",
   "notes": [
-    "بازگشت به رفتار مستقیم-اول برای نودهای کشوری تا ProxyIP اتصال را مسدود نکند",
-    "حفظ حذف OpenVPN و ZIPها و حجم باندل زیر یک مگابایت",
-    "حفظ ALPN=http/1.1 روی نودهای WebSocket/xHTTP",
-    "حفظ پنهان‌سازی ProxyIP با توکن px.*"
+    "پروژه به TypeScript منتقل شد؛ همهٔ ماژول‌ها .ts هستند و npm run typecheck بدون خطا پاس می‌شود",
+    "ظاهر پنل، صفحهٔ ورود، صفحهٔ وضعیت و ریشه بازطراحی شد",
+    "ریشه دیگر محتوای شخص ثالث یا سایت تقلیدی نشان نمی‌دهد و یک صفحهٔ معرفی با نشانی گزارش سوءاستفاده است",
+    "robots.txt و noindex روی همهٔ مسیرهای عمومی فعال شد",
+    "مسیر و نام فایل استقرار (_worker.js در ریشه) برای استقرار از مخزن Milisteghrarcf تغییری نکرد"
   ]
 }

@@ -39,11 +39,11 @@ globalThis.fetch = async (url) => {
   };
 };
 
-const { generateUserNodesList } = await import('../src/subscription/generator.js');
-const { generateClashConfig, generateSingboxConfig } = await import('../src/subscription/converters.js');
-const { CONFIG_DEFAULTS, MAX_SUB_NODE_COUNT, normalizePlacementValue, resolveProxyIpValue, sanitizeProxyTarget, encodeProxyTargetToken, decodeProxyTargetToken } = await import('../src/config/defaults.js');
-const { USER_PRESETS, buildRandomUserAddressMix } = await import('../src/config/presets.js');
-const { IP_POOL, IPV6_POOL, IP_POOL_COUNTRIES, IP_POOL_COUNTRY_NAMES, pickPoolIpsPerCountry } = await import('../src/config/ipPool.js');
+const { generateUserNodesList } = await import('../src/subscription/generator.ts');
+const { generateClashConfig, generateSingboxConfig } = await import('../src/subscription/converters.ts');
+const { CONFIG_DEFAULTS, MAX_SUB_NODE_COUNT, normalizePlacementValue, resolveProxyIpValue, sanitizeProxyTarget, encodeProxyTargetToken, decodeProxyTargetToken } = await import('../src/config/defaults.ts');
+const { USER_PRESETS, buildRandomUserAddressMix } = await import('../src/config/presets.ts');
+const { IP_POOL, IPV6_POOL, IP_POOL_COUNTRIES, IP_POOL_COUNTRY_NAMES, pickPoolIpsPerCountry } = await import('../src/config/ipPool.ts');
 
 const WORKER = 'panel.example.com';
 const UUID = '351c9981-04b6-4103-aa4b-864aa9c01469';
@@ -169,7 +169,7 @@ check(
 
   // انتخاب کشور در پنل نباید مسیر را با «undefined:443» بسازد و خروجی هر نود
   // باید یک پراکسی واقعی همان کشور باشد.
-  const { scannedProxiesFor } = await import('../src/config/proxyPool.js');
+  const { scannedProxiesFor } = await import('../src/config/proxyPool.ts');
   const trProxies = new Set(scannedProxiesFor('TR').map(item => item.value));
   const trNodes = await build({ sb: 'yes', proxyMode: 'manual_proxyip', proxyRegion: 'TR', p: '' }, { country: 'TR' });
   const trPaths = tlsOnly(trNodes).map(l => parseLink(l).searchParams.get('path') || '');
@@ -407,10 +407,10 @@ check(
 
 // ——— استخر آی‌پی و پراکسی‌های اسکن‌شده (miliscanner) ———
 {
-  const scanned = await import('../src/config/proxyPool.js');
-  const poolMod = await import('../src/config/ipPool.js');
-  const { proxyIpHostForCode } = await import('../src/config/defaults.js');
-  const { resolveSanctionsProxy, resolveCountryEgressProxies } = await import('../src/subscription/generator.js');
+  const scanned = await import('../src/config/proxyPool.ts');
+  const poolMod = await import('../src/config/ipPool.ts');
+  const { proxyIpHostForCode } = await import('../src/config/defaults.ts');
+  const { resolveSanctionsProxy, resolveCountryEgressProxies } = await import('../src/subscription/generator.ts');
 
   check('فهرست پراکسی اسکن‌شده بارگذاری شد', scanned.SCANNED_PROXIES.length > 3000 && Object.keys(scanned.SCANNED_COUNTRY_COUNTS).length >= 19,
     scanned.SCANNED_PROXIES.length + ' proxy');

@@ -7,7 +7,7 @@
 // آدرس تازه داشته باشد؛ IPV6_POOL هم آدرس‌های نسخهٔ ۶ همین استخر است.
 // ============================================================================
 
-import { SCANNED_IP_POOL } from './proxyPool.js';
+import { SCANNED_IP_POOL } from './proxyPool.ts';
 
 const IP_POOL_RAW = `
 3.29.240.49|AE
@@ -2670,7 +2670,7 @@ export const IP_POOL_SIZE = IP_POOL.length;
 
 // فهرست کشورها به‌ترتیب تعداد آی‌پی (برای منوی انتخاب)
 export const IP_POOL_COUNTRIES = (() => {
-  const counts = {};
+  const counts: MiliRecord = {};
   for (const item of IP_POOL) counts[item.cc] = (counts[item.cc] || 0) + 1;
   return Object.keys(counts)
     .map(cc => ({ cc, count: counts[cc], name: IP_POOL_COUNTRY_NAMES[cc] || cc }))
@@ -2687,7 +2687,7 @@ export function pickPoolIps(count = 5, country = '', random = Math.random) {
   const source = wanted.length && !wanted.includes('ALL')
     ? IP_POOL.filter(item => wanted.includes(item.cc))
     : IP_POOL;
-  const total = Math.min(Math.max(1, parseInt(count, 10) || 1), source.length || 1);
+  const total = Math.min(Math.max(1, parseInt(String(count), 10) || 1), source.length || 1);
   const pool = source.slice();
   if (pool.length > total * 4) {
     // برای استخرهای بزرگ، به‌جای کپی کامل فقط به تعداد لازم انتخاب می‌کنیم
@@ -2725,7 +2725,7 @@ export function normalizePoolCountries(country = '') {
 
 // انتخاب حداکثر perCountry آی‌پی از هر کشور (اگر کشوری کمتر داشت، همان تعداد)
 export function pickPoolIpsPerCountry(perCountry = 5, country = '', random = Math.random) {
-  const each = Math.max(1, parseInt(perCountry, 10) || 5);
+  const each = Math.max(1, parseInt(String(perCountry), 10) || 5);
   const out = [];
   const seen = new Set();
   for (const cc of normalizePoolCountries(country)) {
@@ -2745,7 +2745,7 @@ export function pickPoolIpsPerCountry(perCountry = 5, country = '', random = Mat
 
 // انتخاب تصادفی آی‌پی‌های نسخهٔ ۶ (بدون تکرار)
 export function pickPoolIpv6(count = 2, random = Math.random) {
-  const total = Math.min(Math.max(1, parseInt(count, 10) || 1), IPV6_POOL.length || 1);
+  const total = Math.min(Math.max(1, parseInt(String(count), 10) || 1), IPV6_POOL.length || 1);
   const pool = IPV6_POOL.slice(0, total * 4 || total);
   const source = pool.length ? pool : IPV6_POOL.slice();
   for (let i = 0; i < total && i < source.length; i++) {
@@ -2757,7 +2757,7 @@ export function pickPoolIpv6(count = 2, random = Math.random) {
 
 // خطوط آمادهٔ «آی‌پی تصادفی»: ۵ آی‌پی از هر کشور + آی‌پی نسخهٔ ۶
 // (دامنه‌ها در presets.js از DIRECT_DOMAINS اضافه می‌شوند تا وابستگی حلقه‌ای نشود)
-export function poolRandomAddressLines(options = {}) {
+export function poolRandomAddressLines(options: MiliRecord = {}) {
   const random = typeof options.random === 'function' ? options.random : Math.random;
   const port = String(options.port || '').trim().replace(/[^0-9]/g, '');
   const withLabel = options.countryLabel !== false;
@@ -2781,7 +2781,7 @@ export function poolRandomAddressLines(options = {}) {
 }
 
 // متن ساب: هر خط یک آی‌پی (با پورت اختیاری) و در صورت خواست، نام کشور
-export function poolSubscriptionText(options = {}) {
+export function poolSubscriptionText(options: MiliRecord = {}) {
   const port = String(options.port || '').trim().replace(/[^0-9]/g, '');
   const withCountry = Boolean(options.countryLabel);
   const items = pickPoolIps(options.count || IP_POOL_SIZE, options.country || '', options.random);

@@ -267,7 +267,7 @@ export function buildCountryFeeds(code) {
 }
 
 export const COUNTRY_EXTRA_PROXY_SOURCES = (() => {
-  const map = {};
+  const map: MiliRecord = {};
   for (const code of Object.keys(COUNTRY_META)) map[code] = buildCountryFeeds(code);
   return map;
 })();

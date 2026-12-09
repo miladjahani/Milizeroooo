@@ -5,8 +5,8 @@
 // در حالت standalone (بدون نوار آدرس) اجرا می‌شود.
 // ============================================================================
 
-import { BRAND_NAME, VERSION } from '../config/defaults.js';
-import { PWA_ICON_192_BASE64 } from './pwaIconsData.js';
+import { BRAND_NAME, VERSION } from '../config/defaults.ts';
+import { PWA_ICON_192_BASE64 } from './pwaIconsData.ts';
 
 const THEME_BG = '#05080a';
 const ICON_192_PATH = '/icons/pwa-192-v3.png';

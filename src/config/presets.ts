@@ -11,9 +11,9 @@ import {
   DIRECT_DOMAINS,
   normalizeEffectiveConfig,
   OFFICIAL_DIRECT_IPV6
-} from './defaults.js';
-import { EDGE_PROXY_IPS, GLOBAL_HTTP_SOURCES, GLOBAL_SOCKS5_SOURCES } from './sources.js';
-import { IPV6_POOL, pickPoolIpsPerCountry, poolCountryName } from './ipPool.js';
+} from './defaults.ts';
+import { EDGE_PROXY_IPS, GLOBAL_HTTP_SOURCES, GLOBAL_SOCKS5_SOURCES } from './sources.ts';
+import { IPV6_POOL, pickPoolIpsPerCountry, poolCountryName } from './ipPool.ts';
 
 // حداقل‌های مشترک همهٔ پریست‌ها: فقط VLESS روی ۴۴۳ و ۸۰
 const VLESS_ONLY_BASE = {
@@ -67,7 +67,7 @@ function mixShuffle(list, random) {
   return copy;
 }
 
-export function buildRandomUserAddressMix(options = {}) {
+export function buildRandomUserAddressMix(options: MiliRecord = {}) {
   const random = typeof options.random === 'function' ? options.random : Math.random;
   const used = collectUserAddressUsage(options.existingUsers || []);
   const manualYx = String(options.extraYx || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -465,7 +465,7 @@ export const USER_PRESETS = {
   }
 };
 
-export function buildUserDefaultConfig(basePanelConfig = {}, presetId = 'iran-fast', customOverrides = {}) {
+export function buildUserDefaultConfig(basePanelConfig: MiliRecord = {}, presetId = 'iran-fast', customOverrides: MiliRecord = {}) {
   const preset = USER_PRESETS[presetId] || USER_PRESETS['iran-fast'];
   return normalizeEffectiveConfig({
     ...CONFIG_DEFAULTS,

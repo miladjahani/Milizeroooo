@@ -3,10 +3,10 @@
 // تبدیل لینک‌های نود به Clash / Sing-box / Surge / QuanX / Loon
 // ============================================================================
 
-import { BRAND_NAME } from '../config/defaults.js';
-import { CFNEW_IPV4_SOURCES } from '../config/sources.js';
-import { IP_POOL } from '../config/ipPool.js';
-import { decodeBase64Utf8 } from '../core/utils.js';
+import { BRAND_NAME } from '../config/defaults.ts';
+import { CFNEW_IPV4_SOURCES } from '../config/sources.ts';
+import { IP_POOL } from '../config/ipPool.ts';
+import { decodeBase64Utf8 } from '../core/utils.ts';
 
 function quoteYaml(val) {
   if (val == null) return '""';
@@ -33,7 +33,7 @@ function normalizeHost(hostname) {
   return s;
 }
 
-function buildClashGroupProxies(names, opts = {}) {
+function buildClashGroupProxies(names, opts: MiliRecord = {}) {
   const { directFirst = false, extraGroups = [] } = opts;
   const nodeLines = names.length ? names.map(n => `      - ${quoteYaml(n)}`).join('\n') : '      - DIRECT';
   const lines = [];
@@ -47,7 +47,7 @@ function buildClashGroupProxies(names, opts = {}) {
   return lines.join('\n');
 }
 
-function buildIniGroupProxies(names, opts = {}) {
+function buildIniGroupProxies(names, opts: MiliRecord = {}) {
   const { directFirst = false, extraGroups = [], compact = false } = opts;
   const sep = compact ? ',' : ', ';
   const listStr = names.length ? names.join(sep) : 'DIRECT';
@@ -72,7 +72,7 @@ export function parseShareLink(link) {
         .filter(n => Number.isFinite(n));
       // پارامترهای مبهم‌سازی AmneziaWG (اگر در لینک باشند)
       const awgFields = ['jc', 'jmin', 'jmax', 's1', 's2', 'h1', 'h2', 'h3', 'h4'];
-      const awg = {};
+      const awg: MiliRecord = {};
       for (const key of awgFields) {
         const value = parseInt(params.get(key), 10);
         if (Number.isFinite(value)) awg[key] = value;
@@ -290,7 +290,7 @@ function buildClashWireGuardYaml(node) {
   return lines.join('\n');
 }
 
-function buildClashNodeYaml(node, customECHDomain = 'cloudflare-ech.com', opts = {}) {
+function buildClashNodeYaml(node, customECHDomain = 'cloudflare-ech.com', opts: MiliRecord = {}) {
   if (node.proto === 'wireguard') return buildClashWireGuardYaml(node);
   // UDP روی هر نود قابل خاموش کردن است (تنظیم udp پنل)
   const udpLine = opts.udp === false ? '    udp: false' : '    udp: true';
@@ -358,7 +358,7 @@ function buildClashNodeYaml(node, customECHDomain = 'cloudflare-ech.com', opts =
   return lines.join('\n');
 }
 
-export function generateClashConfig(links, options = {}) {
+export function generateClashConfig(links, options: MiliRecord = {}) {
   const customDNS = options.customDNS || 'https://223.5.5.5/dns-query';
   const customECHDomain = options.customECHDomain || 'cloudflare-ech.com';
   // گزینه‌های کلاینت از تنظیمات کاربر می‌آیند (DoH / TCP / UDP)
@@ -607,7 +607,7 @@ function splitDnsAddress(addr) {
     const url = new URL(text);
     const proto = url.protocol.replace(':', '').toLowerCase();
     if (proto === 'https' || proto === 'http3' || proto === 'h3') {
-      const out = { type: 'https', server: url.hostname };
+      const out: MiliRecord = { type: 'https', server: url.hostname };
       if (url.port) out.server_port = Number(url.port);
       if (url.pathname && url.pathname !== '/' && url.pathname !== '/dns-query') out.path = url.pathname;
       return out;
@@ -619,14 +619,14 @@ function splitDnsAddress(addr) {
   return { type: 'udp', server: text.replace(/^[a-z0-9]+:\/\//i, '').split('/')[0] || '223.5.5.5' };
 }
 
-export function generateSingboxConfig(links, options = {}) {
+export function generateSingboxConfig(links, options: MiliRecord = {}) {
   const customDNS = options.customDNS || 'https://223.5.5.5/dns-query';
   const nodes = links.map(parseShareLink).filter(n => n && (n.proto === 'vless' || n.proto === 'trojan' || n.proto === 'ss' || n.proto === 'wireguard'));
   const outboundTags = nodes.map(n => n.name);
 
   function buildOutbound(n) {
     if (n.proto === 'wireguard') {
-      const wg = {
+      const wg: MiliRecord = {
         type: 'wireguard',
         tag: n.name,
         server: normalizeHost(n.server),
@@ -640,7 +640,7 @@ export function generateSingboxConfig(links, options = {}) {
       if (n.presharedKey) wg.pre_shared_key = n.presharedKey;
       return wg;
     }
-    const out = {
+    const out: MiliRecord = {
       type: n.proto,
       tag: n.name,
       server: normalizeHost(n.server),
@@ -823,7 +823,7 @@ export function generateSingboxConfig(links, options = {}) {
 const aclRuleBase = 'https://fastly.jsdelivr.net/gh/ACL4SSR/ACL4SSR@master/Clash';
 const aclRule = name => `${aclRuleBase}/${name}.list`;
 
-export function generateSurgeConfig(links, options = {}) {
+export function generateSurgeConfig(links, options: MiliRecord = {}) {
   const customDNS = options.customDNS || '223.5.5.5';
   const nodes = links.map(parseShareLink).filter(n => n && (n.proto === 'trojan' || n.proto === 'ss'));
   const names = nodes.map(n => n.name);
@@ -900,7 +900,7 @@ export function generateSurgeConfig(links, options = {}) {
   return lines.join('\n');
 }
 
-export function generateLoonConfig(links, options = {}) {
+export function generateLoonConfig(links, options: MiliRecord = {}) {
   const customDNS = options.customDNS || '223.5.5.5';
   const nodes = links.map(parseShareLink).filter(n => n && (n.proto === 'vless' || n.proto === 'trojan' || n.proto === 'ss'));
   const names = nodes.map(n => n.name);
@@ -974,7 +974,7 @@ export function generateLoonConfig(links, options = {}) {
   return lines.join('\n');
 }
 
-export function generateQuanxConfig(links, options = {}) {
+export function generateQuanxConfig(links, options: MiliRecord = {}) {
   const customDNS = options.customDNS || '223.5.5.5';
   const nodes = links.map(parseShareLink).filter(n => n && (n.proto === 'vless' || n.proto === 'trojan' || n.proto === 'ss'));
   const names = nodes.map(n => n.name);
@@ -1050,7 +1050,7 @@ const JK_SOURCE = 'https://www.vpngate.net/api/iphone/';
 const JK_CACHE_TTL = 30 * 60 * 1000;
 let jkCache = null;
 let jkCacheTime = 0;
-const jkDirectiveRegex = {};
+const jkDirectiveRegex: MiliRecord = {};
 
 function getJkDirective(text, name) {
   if (!jkDirectiveRegex[name]) jkDirectiveRegex[name] = new RegExp('^[ \\t]*' + name + '[ \\t]+(.+?)[ \\t]*$', 'm');
@@ -1219,7 +1219,7 @@ async function fetchJkFrontPool() {
   return jkPoolCache;
 }
 
-export async function generateResidentialChainConfig(links, options = {}) {
+export async function generateResidentialChainConfig(links, options: MiliRecord = {}) {
   const customDNS = options.customDNS || 'https://223.5.5.5/dns-query';
   const customECHDomain = options.customECHDomain || 'cloudflare-ech.com';
   const subNodeCount = parseInt(options.subNodeCount ?? 50, 10) || 0;

@@ -5,6 +5,8 @@
 // «تأییدشده» است؛ بقیه یا مرده‌اند یا کشورشان چیز دیگری است.
 // ============================================================================
 
+import { connectViaOutboundProxy, parseOutboundProxyConfig } from './runtime.ts';
+
 const PROXY_PROBE_HOST = 'www.cloudflare.com';
 const PROXY_PROBE_PATH = '/cdn-cgi/trace';
 const PROXY_PROBE_TIMEOUT_MS = 2600;
@@ -83,7 +85,7 @@ export async function probeProxyExitCountry(proxyUrl, timeoutMs = PROXY_PROBE_TI
 }
 
 // تست گروهی با سقف هم‌زمانی و مهلت کلی؛ به‌محض رسیدن به «need» متوقف می‌شود
-export async function verifyCountryProxies(proxies = [], options = {}) {
+export async function verifyCountryProxies(proxies = [], options: MiliRecord = {}) {
   const list = [...new Set((Array.isArray(proxies) ? proxies : []).filter(Boolean))];
   if (list.length === 0) return [];
   const need = Math.max(1, parseInt(options.need, 10) || 4);

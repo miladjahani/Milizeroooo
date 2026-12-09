@@ -12,10 +12,10 @@ import {
   VERSION,
   getEnvConfigSnapshot,
   normalizeEffectiveConfig
-} from '../config/defaults.js';
-import { buildRandomUserAddressMix, buildUserDefaultConfig, USER_PRESETS } from '../config/presets.js';
-import { ensureSubscriptionPortVariety } from '../config/defaults.js';
-import { generateShortId, generateUuidV4, getRandomBytesSafe, isValidUuid, sha256Hex, timingSafeEqualStr } from '../core/utils.js';
+} from '../config/defaults.ts';
+import { buildRandomUserAddressMix, buildUserDefaultConfig, USER_PRESETS } from '../config/presets.ts';
+import { ensureSubscriptionPortVariety } from '../config/defaults.ts';
+import { generateShortId, generateUuidV4, getRandomBytesSafe, isValidUuid, sha256Hex, timingSafeEqualStr } from '../core/utils.ts';
 
 // حافظه کش داخلی هر Isolate جهت کارکرد بدون وقفه و حداکثر سرعت
 const memoryStore = {
@@ -46,7 +46,7 @@ function normalizeNodeLimit(value) {
   return Math.min(parsed, MAX_SUB_NODE_COUNT);
 }
 
-export function detectD1Binding(env) {
+export function detectD1Binding(env: MiliRecord = {}): MiliRecord | null {
   if (!env || typeof env !== 'object') return null;
   const priorityNames = ['DB', 'D1', 'db', 'd1', 'MILICONFIG_DB', 'miliconfig_db', 'DATABASE', 'database'];
   for (const name of priorityNames) {
@@ -55,7 +55,7 @@ export function detectD1Binding(env) {
       return { db: candidate, bindingName: name };
     }
   }
-  for (const [key, val] of Object.entries(env)) {
+  for (const [key, val] of Object.entries(env) as [string, any][]) {
     if (val && typeof val === 'object' && typeof val.prepare === 'function') {
       return { db: val, bindingName: key };
     }
@@ -78,7 +78,7 @@ export function detectKvBinding(env) {
       return { kv: candidate, bindingName: name };
     }
   }
-  for (const [key, val] of Object.entries(env)) {
+  for (const [key, val] of Object.entries(env) as [string, any][]) {
     if (
       val &&
       typeof val === 'object' &&
@@ -95,7 +95,7 @@ export function detectKvBinding(env) {
 // نوشتن کاربر بدون D1 فقط در حافظهٔ همان ایزوله می‌ماند؛ بعد از رفرش یا رفتن
 // درخواست به ایزولهٔ دیگر، کاربر ناپدید می‌شود و ساب‌لینکش 403 می‌گیرد.
 // پس عملیات کاربران را بدون D1 آماده قبول نمی‌کنیم و پیام قابل‌فهم می‌دهیم.
-function requireDurableUserStore(env = {}) {
+function requireDurableUserStore(env: MiliRecord = {}) {
   const detected = detectD1Binding(env);
   if (!detected) {
     throw new Error(
@@ -123,7 +123,7 @@ function safeBind(stmt, ...params) {
   return stmt.bind(...sanitized);
 }
 
-export function getAdminUuid(env = {}) {
+export function getAdminUuid(env: MiliRecord = {}) {
   // UUID پیش‌فرض عمومی حذف شده است؛ فقط مقدار محیطی یا مسیر رندوم همین نصب
   const raw = env?.u || env?.U || env?.UUID || env?.uuid || memoryStore.adminPath || '';
   return String(raw).trim().toLowerCase();
@@ -174,7 +174,7 @@ async function saveAdminPathValues(env, adminPath, legacyPath = '') {
 // مسیر مدیریت بدون UUID پیش‌فرض عمومی:
 // اگر متغیر محیطی u/UUID تنظیم نشده باشد، یک اسلاگ رندوم یکتا برای همین نصب ساخته
 // و در D1/KV ذخیره می‌شود؛ بنابراین هیچ مسیر قابل حدسی روی استقرار وجود ندارد.
-export async function getOrCreateAdminPath(env = {}) {
+export async function getOrCreateAdminPath(env: MiliRecord = {}) {
   const envValue = env?.u || env?.U || env?.UUID || env?.uuid;
   const envPath = String(envValue || '').trim().toLowerCase();
   // مسیر صریح و امن محیطی همیشه اولویت دارد.
@@ -213,13 +213,13 @@ export async function getOrCreateAdminPath(env = {}) {
 }
 
 // توکن نشست مدیریت: مشتق‌شده از هش رمز عبور (با تغییر رمز، نشست‌های قبلی باطل می‌شوند)
-export async function buildAdminSessionToken(env = {}) {
+export async function buildAdminSessionToken(env: MiliRecord = {}) {
   const hash = await getAdminPasswordHash(env);
   if (!hash) return '';
   return (await sha256Hex(hash + '::mili-session::v1')).slice(0, 40);
 }
 
-export async function verifyAdminSession(env = {}, token = '') {
+export async function verifyAdminSession(env: MiliRecord = {}, token = '') {
   const clean = String(token || '').trim();
   if (!clean) return false;
   const expected = await buildAdminSessionToken(env);
@@ -227,7 +227,7 @@ export async function verifyAdminSession(env = {}, token = '') {
 }
 
 // چرخش مسیر مدیریت: تولید UUID جدید و ذخیره آن (امکان تغییر مسیر در هر زمان)
-export async function rotateAdminPath(env = {}) {
+export async function rotateAdminPath(env: MiliRecord = {}) {
   await ensureD1Schema(env);
   const generated = generateAdminPathValue();
   memoryStore.adminPath = generated;
@@ -250,7 +250,7 @@ export async function rotateAdminPath(env = {}) {
 
 // پوستهٔ سایت عمومی: یک‌بار برای هر استقرار انتخاب و ذخیره می‌شود تا ریشه
 // همیشه همان سایت واقعی/رندوم را نشان دهد، نه صفحهٔ ورود پنل.
-export async function getOrCreateCamouflageSite(env = {}, choices = []) {
+export async function getOrCreateCamouflageSite(env: MiliRecord = {}, choices = []) {
   const list = (Array.isArray(choices) ? choices : []).map(String).filter(Boolean);
   if (!list.length) return '';
   const envChoice = String(env?.SITE_SKIN || env?.CAMOUFLAGE_SITE || '').trim().toLowerCase();
@@ -329,7 +329,7 @@ const SYSTEM_CONFIG_COLUMNS = {
 };
 
 // افزودن ستون‌های جاافتادهٔ یک جدول؛ خروجی: فهرست خطاها (خالی = بدون مشکل)
-async function addMissingColumns(db, table, columns = {}) {
+async function addMissingColumns(db, table, columns: MiliRecord = {}) {
   const errors = [];
   let existing = new Set();
   try {
@@ -350,7 +350,7 @@ async function addMissingColumns(db, table, columns = {}) {
 }
 
 // تأیید واقعی نوشته‌شدن کلیدهای تنظیمات در D1 (تست خواندنی پس از ذخیره)
-export async function verifyConfigInD1(env = {}, keys = []) {
+export async function verifyConfigInD1(env: MiliRecord = {}, keys = []) {
   const wanted = (Array.isArray(keys) ? keys : []).map(key => String(key));
   const state = await ensureD1Schema(env);
   const detected = detectD1Binding(env);
@@ -367,7 +367,7 @@ export async function verifyConfigInD1(env = {}, keys = []) {
   }
 }
 
-export async function ensureD1Schema(env = {}, force = false) {
+export async function ensureD1Schema(env: MiliRecord = {}, force = false) {
   const detected = detectD1Binding(env);
   if (!detected) {
     ensureMemorySeeded(env);
@@ -413,7 +413,7 @@ async function _runEnsureD1Schema(env, db, bindingName, force) {
       const userRows = usersRes?.results || [];
       const cfgRows = cfgRes?.results || [];
       const now = Date.now();
-      const stored = {};
+      const stored: MiliRecord = {};
       for (const r of cfgRows) {
         if (!r || !r.key) continue;
         if (r.key === 'admin_path' && r.value && !isLegacyAdminPathValue(r.value)) {
@@ -618,7 +618,7 @@ async function _runEnsureD1Schema(env, db, bindingName, force) {
   }
 }
 
-function ensureMemorySeeded(env = {}) {
+function ensureMemorySeeded(env: MiliRecord = {}) {
   if (memoryStore.initialized) return;
   memoryStore.initialized = true;
   const envSnap = getEnvConfigSnapshot(env);
@@ -686,7 +686,7 @@ async function persistUserSubKeys(db, users = []) {
 
 function mapUserRow(row) {
   if (!row) return null;
-  let parsedConfig = {};
+  let parsedConfig: MiliRecord = {};
   try {
     parsedConfig = typeof row.config_json === 'string' ? JSON.parse(row.config_json) : (row.config_json || row.config || {});
   } catch (_e) {
@@ -732,7 +732,7 @@ function mapUserRow(row) {
 // ============================================================================
 // مدیریت سیستم رمز عبور مدیر (بررسی، راه‌اندازی اول، تغییر پسورد)
 // ============================================================================
-export async function getAdminPasswordHash(env = {}) {
+export async function getAdminPasswordHash(env: MiliRecord = {}) {
   await ensureD1Schema(env);
   if (memoryStore.adminPasswordHash) return memoryStore.adminPasswordHash;
 
@@ -761,12 +761,12 @@ export async function getAdminPasswordHash(env = {}) {
   return memoryStore.adminPasswordHash || '';
 }
 
-export async function hasAdminPassword(env = {}) {
+export async function hasAdminPassword(env: MiliRecord = {}) {
   const hash = await getAdminPasswordHash(env);
   return Boolean(hash && hash.length > 0);
 }
 
-export async function setAdminPassword(env = {}, plainPassword, clientIp = '') {
+export async function setAdminPassword(env: MiliRecord = {}, plainPassword, clientIp = '') {
   if (!plainPassword || String(plainPassword).trim().length < 4) {
     throw new Error('رمز عبور باید حداقل ۴ کاراکتر باشد.');
   }
@@ -802,7 +802,7 @@ export async function setAdminPassword(env = {}, plainPassword, clientIp = '') {
   return true;
 }
 
-export async function verifyAdminPassword(env = {}, candidatePassword) {
+export async function verifyAdminPassword(env: MiliRecord = {}, candidatePassword) {
   const cleanPass = String(candidatePassword || '').trim();
   if (!cleanPass) return false;
   const hash = await getAdminPasswordHash(env);
@@ -811,7 +811,7 @@ export async function verifyAdminPassword(env = {}, candidatePassword) {
   return timingSafeEqualStr(candHash, hash);
 }
 
-export async function changeAdminPassword(env = {}, currentPassword, newPassword, clientIp = '') {
+export async function changeAdminPassword(env: MiliRecord = {}, currentPassword, newPassword, clientIp = '') {
   const isMatch = await verifyAdminPassword(env, currentPassword);
   if (!isMatch) {
     throw new Error('رمز عبور فعلی نادرست است.');
@@ -821,7 +821,7 @@ export async function changeAdminPassword(env = {}, currentPassword, newPassword
 
 // تنظیمات سراسری پنل
 // ----------------------------------------------------------------------------
-export async function loadGlobalConfig(env = {}, force = false) {
+export async function loadGlobalConfig(env: MiliRecord = {}, force = false): Promise<MiliRecord> {
   await ensureD1Schema(env);
   const envSnap = getEnvConfigSnapshot(env);
   const detectedD1 = detectD1Binding(env);
@@ -835,7 +835,7 @@ export async function loadGlobalConfig(env = {}, force = false) {
     });
   }
 
-  let stored = {};
+  let stored: MiliRecord = {};
   if (detectedKv) {
     try {
       const kvRaw = await detectedKv.kv.get('c');
@@ -869,7 +869,7 @@ export async function loadGlobalConfig(env = {}, force = false) {
   });
 }
 
-export async function saveGlobalConfig(env = {}, newValues = {}) {
+export async function saveGlobalConfig(env: MiliRecord = {}, newValues: MiliRecord = {}) {
   await ensureD1Schema(env);
   const detectedD1 = detectD1Binding(env);
   const detectedKv = detectKvBinding(env);
@@ -926,7 +926,7 @@ export async function saveGlobalConfig(env = {}, newValues = {}) {
   return await loadGlobalConfig(env, true);
 }
 
-export async function resetGlobalConfig(env = {}) {
+export async function resetGlobalConfig(env: MiliRecord = {}) {
   await ensureD1Schema(env);
   const detectedD1 = detectD1Binding(env);
   const detectedKv = detectKvBinding(env);
@@ -961,7 +961,7 @@ export async function resetGlobalConfig(env = {}) {
 // و cron هر ۱۰ دقیقه آن را بازسازی می‌کند.
 const COUNTRY_POOL_DEFAULT_TTL_MS = 12 * 60 * 1000;
 
-export async function loadCountryProxyPool(env = {}, code = '', ttlMs = COUNTRY_POOL_DEFAULT_TTL_MS) {
+export async function loadCountryProxyPool(env: MiliRecord = {}, code = '', ttlMs = COUNTRY_POOL_DEFAULT_TTL_MS) {
   const detected = detectD1Binding(env);
   const cc = String(code || '').trim().toUpperCase();
   if (!detected || !cc) return [];
@@ -980,7 +980,7 @@ export async function loadCountryProxyPool(env = {}, code = '', ttlMs = COUNTRY_
   }
 }
 
-export async function saveCountryProxyPool(env = {}, code = '', entries = []) {
+export async function saveCountryProxyPool(env: MiliRecord = {}, code = '', entries = []) {
   const detected = detectD1Binding(env);
   const cc = String(code || '').trim().toUpperCase();
   if (!detected || !cc) return 0;
@@ -1004,7 +1004,7 @@ export async function saveCountryProxyPool(env = {}, code = '', entries = []) {
   }
 }
 
-export async function listUsers(env = {}, force = false) {
+export async function listUsers(env: MiliRecord = {}, force = false) {
   await ensureD1Schema(env);
   const detectedD1 = detectD1Binding(env);
 
@@ -1030,7 +1030,7 @@ export async function listUsers(env = {}, force = false) {
   return Array.from(memoryStore.users.values()).sort((a, b) => b.createdAt - a.createdAt);
 }
 
-export async function getUserByIdOrToken(env = {}, token = '') {
+export async function getUserByIdOrToken(env: MiliRecord = {}, token = '') {
   if (!token) return null;
   const clean = String(token).trim();
   const cleanLower = clean.toLowerCase().replace(/^\/+|\/+$/g, '');
@@ -1051,7 +1051,7 @@ export async function getUserByIdOrToken(env = {}, token = '') {
 }
 
 // ایجاد کاربر جدید با قفل سخت‌گیرانه حداکثر ۳ کاربر
-export async function createUser(env = {}, payload = {}, clientIp = '') {
+export async function createUser(env: MiliRecord = {}, payload: MiliRecord = {}, clientIp = '') {
   await ensureD1Schema(env);
   const detectedD1 = requireDurableUserStore(env);
 
@@ -1259,7 +1259,7 @@ export async function createUser(env = {}, payload = {}, clientIp = '') {
   return userObj;
 }
 
-export async function updateUser(env = {}, userId, payload = {}, clientIp = '') {
+export async function updateUser(env: MiliRecord = {}, userId, payload: MiliRecord = {}, clientIp = '') {
   const detectedD1 = requireDurableUserStore(env);
   const existing = await getUserByIdOrToken(env, userId);
   if (!existing) return null;
@@ -1394,7 +1394,7 @@ export async function updateUser(env = {}, userId, payload = {}, clientIp = '') 
   return updated;
 }
 
-export async function resetUserStats(env = {}, userId, clientIp = '') {
+export async function resetUserStats(env: MiliRecord = {}, userId, clientIp = '') {
   const detectedD1 = requireDurableUserStore(env);
   const existing = await getUserByIdOrToken(env, userId);
   if (!existing) return null;
@@ -1427,7 +1427,7 @@ export async function resetUserStats(env = {}, userId, clientIp = '') {
   return updated;
 }
 
-export async function deleteUser(env = {}, userId, clientIp = '') {
+export async function deleteUser(env: MiliRecord = {}, userId, clientIp = '') {
   const detectedD1 = requireDurableUserStore(env);
   const existing = await getUserByIdOrToken(env, userId);
   if (!existing) return false;
@@ -1448,7 +1448,7 @@ export async function deleteUser(env = {}, userId, clientIp = '') {
   return true;
 }
 
-export async function recordUserActivity(env = {}, userId, bytesDelta = 0, reqDelta = 0, ctx = null, forceFlush = false) {
+export async function recordUserActivity(env: MiliRecord = {}, userId, bytesDelta = 0, reqDelta = 0, ctx = null, forceFlush = false) {
   if (!userId) return;
   const now = Date.now();
   const safeBytes = Math.max(0, Number(bytesDelta) || 0);
@@ -1539,7 +1539,7 @@ export async function recordUserActivity(env = {}, userId, bytesDelta = 0, reqDe
   return await task;
 }
 
-export async function addAuditLog(env = {}, action, detail = '', ip = '') {
+export async function addAuditLog(env: MiliRecord = {}, action, detail = '', ip = '') {
   const now = Date.now();
   memoryStore.auditLogs.unshift({
     id: memoryStore.auditLogs.length + 1,
@@ -1565,7 +1565,7 @@ export async function addAuditLog(env = {}, action, detail = '', ip = '') {
   }
 }
 
-export async function getAuditLogs(env = {}, limit = 15) {
+export async function getAuditLogs(env: MiliRecord = {}, limit = 15) {
   await ensureD1Schema(env);
   const detectedD1 = detectD1Binding(env);
   if (detectedD1 && memoryStore.d1SchemaReady) {
@@ -1588,7 +1588,7 @@ export async function getAuditLogs(env = {}, limit = 15) {
   return memoryStore.auditLogs.slice(0, limit);
 }
 
-export async function getStorageDiagnostics(env = {}) {
+export async function getStorageDiagnostics(env: MiliRecord = {}) {
   const d1State = await ensureD1Schema(env);
   const kvDetected = detectKvBinding(env);
   const users = await listUsers(env);
@@ -1632,7 +1632,7 @@ export async function getStorageDiagnostics(env = {}) {
 // ============================================================================
 // سیستم جامع بکاپ و بازیابی (Backup & Restore) برای ادمین و کاربران
 // ============================================================================
-export async function exportFullBackup(env = {}) {
+export async function exportFullBackup(env: MiliRecord = {}) {
   await ensureD1Schema(env);
   const [users, globalConfig, adminPath, logs] = await Promise.all([
     listUsers(env, true),
@@ -1661,7 +1661,7 @@ export async function exportFullBackup(env = {}) {
   };
 }
 
-export async function importFullBackup(env = {}, payload = {}, clientIp = '') {
+export async function importFullBackup(env: MiliRecord = {}, payload: MiliRecord = {}, clientIp = '') {
   if (!payload || typeof payload !== 'object') {
     throw new Error('ساختار فایل بکاپ نامعتبر است');
   }

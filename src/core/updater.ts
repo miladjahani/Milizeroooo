@@ -14,7 +14,7 @@
 //      می‌دهد؛ هیچ ورودی حساب کلودفلر از کاربر خواسته نمی‌شود.
 // ============================================================================
 
-import { VERSION } from '../config/defaults.js';
+import { VERSION } from '../config/defaults.ts';
 
 // منبع واحد بروزرسانی: همین مخزن رسمی پروژه. همهٔ آینه‌ها هم از همین repo
 // ساخته می‌شوند تا نسخهٔ مستقرشده و version.json همیشه هم‌منبع باشند.
@@ -25,7 +25,7 @@ export const UPDATE_BUNDLE_PATH = '_worker.js';
 export const UPDATE_REPO_URL = 'https://github.com/' + UPDATE_REPO;
 
 // چند آینه: اگر raw.githubusercontent فیلتر یا کش‌شده باشد، jsDelivr و githack هم امتحان می‌شوند
-function mirrorUrls(path, options = {}) {
+function mirrorUrls(path, options: MiliRecord = {}) {
   const clean = String(path || '').replace(/^\/+/, '');
   const bust = options.bust ? `?cb=${Date.now()}` : '';
   return [
@@ -64,7 +64,7 @@ export function currentVersionLabel() {
 }
 
 // دریافت متن از اولین آینهٔ سالم (دو دور تلاش)
-async function fetchTextWithFallback(paths, options = {}) {
+async function fetchTextWithFallback(paths, options: MiliRecord = {}) {
   const timeout = options.timeout || 9000;
   const rounds = options.rounds || 2;
   for (let attempt = 0; attempt < rounds; attempt++) {
@@ -94,7 +94,7 @@ async function fetchTextWithFallback(paths, options = {}) {
 // مانیفست از همهٔ آینه‌ها همزمان خوانده و «بالاترین نسخه» انتخاب می‌شود؛
 // چون CDN گیت‌هاب گاهی چند دقیقه نسخهٔ قدیمی را نگه می‌دارد و اگر فقط اولین
 // پاسخ سالم را بگیریم، نسخهٔ تازه دیده نمی‌شود.
-async function fetchManifest(force = false, env = {}) {
+async function fetchManifest(force = false, env: MiliRecord = {}) {
   if (!force && manifestCache.value && Date.now() - manifestCache.at < MANIFEST_CACHE_MS) {
     return manifestCache.value;
   }
@@ -112,7 +112,7 @@ async function fetchManifest(force = false, env = {}) {
       });
       clearTimeout(timer);
       if (!response.ok) return null;
-      const data = await response.json();
+      const data: MiliRecord = await response.json();
       return data && data.version ? data : null;
     } catch (_e) {
       return null;
@@ -129,7 +129,7 @@ async function fetchManifest(force = false, env = {}) {
 // توکن و هدف استقرار
 // ---------------------------------------------------------------------------
 
-export function getUpdateTarget(cfg = {}, env = {}, options = {}) {
+export function getUpdateTarget(cfg: MiliRecord = {}, env: MiliRecord = {}, options: MiliRecord = {}) {
   const token = String(options.token || env?.CF_API_TOKEN || env?.CLOUDFLARE_API_TOKEN || '').trim();
   const accountId = String(cfg.cfAccountId || options.accountId || env?.CF_ACCOUNT_ID || env?.CLOUDFLARE_ACCOUNT_ID || '').trim();
   const scriptName = String(
@@ -155,7 +155,7 @@ export async function verifyUpdateToken(token = '') {
     const response = await fetch('https://api.cloudflare.com/client/v4/user/tokens/verify', {
       headers: { Authorization: 'Bearer ' + value, 'User-Agent': 'miliconfig-updater' }
     });
-    const data = await response.json().catch(() => ({}));
+    const data: MiliRecord = await response.json().catch(() => ({}));
     if (!response.ok || !data.success) {
       const acctResp = await fetch('https://api.cloudflare.com/client/v4/accounts?per_page=1', {
         headers: { Authorization: 'Bearer ' + value, 'User-Agent': 'miliconfig-updater' }
@@ -179,7 +179,7 @@ export async function resolveAccountId(token = '', current = '') {
     const response = await fetch('https://api.cloudflare.com/client/v4/accounts', {
       headers: { Authorization: 'Bearer ' + token, 'User-Agent': 'miliconfig-updater' }
     });
-    const data = await response.json().catch(() => ({}));
+    const data: MiliRecord = await response.json().catch(() => ({}));
     if (response.ok && data.success && Array.isArray(data.result) && data.result.length) {
       return { accountId: data.result[0].id, detected: true };
     }
@@ -202,7 +202,7 @@ async function cfGet(path, token) {
     const response = await fetch('https://api.cloudflare.com/client/v4' + path, {
       headers: { Authorization: 'Bearer ' + token, 'User-Agent': 'miliconfig-updater' }
     });
-    const data = await response.json().catch(() => ({}));
+    const data: MiliRecord = await response.json().catch(() => ({}));
     if (!response.ok || data.success === false) {
       return { ok: false, detail: cloudflareErrorDetail(response.status, data) };
     }
@@ -253,12 +253,12 @@ export async function resolveScriptName(accountId, token, hostname = '') {
 // بررسی نسخه
 // ---------------------------------------------------------------------------
 
-export async function checkForUpdate(cfg = {}, env = {}, options = {}) {
+export async function checkForUpdate(cfg: MiliRecord = {}, env: MiliRecord = {}, options: MiliRecord = {}) {
   const manifest = await fetchManifest(options.force === true, env);
   const token = String(options.token || env?.CF_API_TOKEN || '').trim();
   const scriptName = String(cfg.cfScriptName || options.scriptName || env?.CF_SCRIPT_NAME || env?.WORKER_NAME || '').trim();
   const accountId = String(cfg.cfAccountId || env?.CF_ACCOUNT_ID || '').trim();
-  const base = {
+  const base: MiliRecord = {
     current: currentVersionLabel(),
     hasToken: Boolean(token),
     autoUpdate: String(cfg.autoUpdate || 'no') === 'yes',
@@ -296,10 +296,10 @@ export async function checkForUpdate(cfg = {}, env = {}, options = {}) {
 
 const KEEP_BINDING_TYPES = ['d1', 'kv_namespace', 'plain_text', 'r2_bucket', 'queue', 'service', 'analytics_engine', 'durable_object_namespace'];
 
-function normalizeBinding(binding = {}) {
+function normalizeBinding(binding: MiliRecord = {}) {
   if (!binding || !binding.type || !binding.name) return null;
   if (!KEEP_BINDING_TYPES.includes(binding.type)) return null;
-  const out = { type: binding.type, name: binding.name };
+  const out: MiliRecord = { type: binding.type, name: binding.name };
   if (binding.type === 'd1') out.id = binding.database_id || binding.id || '';
   else if (binding.type === 'kv_namespace') out.namespace_id = binding.namespace_id || binding.id || '';
   else if (binding.type === 'plain_text') out.text = binding.text || '';
@@ -323,7 +323,7 @@ async function fetchScriptSettings(accountId, scriptName, token) {
       `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/workers/scripts/${encodeURIComponent(scriptName)}/settings`,
       { headers: { Authorization: 'Bearer ' + token, 'User-Agent': 'miliconfig-updater' } }
     );
-    const data = await response.json().catch(() => ({}));
+    const data: MiliRecord = await response.json().catch(() => ({}));
     if (!response.ok || data.success === false) {
       const detail = cloudflareErrorDetail(response.status, data);
       return { ok: false, error: 'دسترسی به تنظیمات ورکر ممکن نشد: ' + detail.message, cloudflare: detail };
@@ -355,7 +355,7 @@ function cloudflareErrorDetail(status, data) {
 }
 
 // دریافت باندل تازه (برای دانلود مستقیم فایل نسخهٔ جدید از پنل)
-export async function fetchLatestBundle(env = {}) {
+export async function fetchLatestBundle(env: MiliRecord = {}) {
   const customBundle = String(env?.UPDATE_BUNDLE_URL || '').trim();
   const cacheKey = customBundle || 'default';
   if (bundleCache.value && bundleCache.key === cacheKey && Date.now() - bundleCache.at < BUNDLE_CACHE_MS) {
@@ -372,7 +372,7 @@ export async function fetchLatestBundle(env = {}) {
   return bundle;
 }
 
-export async function applyUpdate(cfg = {}, env = {}, options = {}) {
+export async function applyUpdate(cfg: MiliRecord = {}, env: MiliRecord = {}, options: MiliRecord = {}) {
   const token = String(options.token || env?.CF_API_TOKEN || '').trim();
   const hostScriptName = String(options.hostScriptName || '').trim();
   let scriptName = String(
@@ -383,7 +383,7 @@ export async function applyUpdate(cfg = {}, env = {}, options = {}) {
   if (!token) {
     // هیچ ورودی حساب کلودفلر از کاربر خواسته نمی‌شود؛ نسخهٔ تازه به‌صورت
     // فایل قابل دانلود و دستور آمادهٔ استقرار برگردانده می‌شود.
-    const info = await checkForUpdate(cfg, env, { force: true });
+    const info: MiliRecord = await checkForUpdate(cfg, env, { force: true });
     const latest = info?.latest || '';
     const target = inferScriptName(hostScriptName) || 'نام-ورکر-شما';
     const mirror = mirrorUrls(UPDATE_BUNDLE_PATH, { bust: true })[0];
@@ -408,7 +408,7 @@ export async function applyUpdate(cfg = {}, env = {}, options = {}) {
       missing: []
     };
   }
-  const info = await checkForUpdate(cfg, env, { force: true, token, scriptName });
+  const info: MiliRecord = await checkForUpdate(cfg, env, { force: true, token, scriptName });
   if (!info.success && !options.force) return { success: false, error: info.error };
   if (info.success && !info.updateAvailable && !options.force) {
     return { success: true, alreadyLatest: true, message: `نسخهٔ نصب‌شده (${info.current}) به‌روز است.` };
@@ -507,7 +507,7 @@ export async function applyUpdate(cfg = {}, env = {}, options = {}) {
         body: form
       }
     );
-    const data = await response.json().catch(() => ({}));
+    const data: MiliRecord = await response.json().catch(() => ({}));
     if (!response.ok || data.success === false) {
       const detail = cloudflareErrorDetail(response.status, data);
       return {
@@ -539,7 +539,7 @@ export async function applyUpdate(cfg = {}, env = {}, options = {}) {
 // تشخیص نصب خودکار: دقیقاً می‌گوید کدام مرحله می‌شکند و چرا
 // ---------------------------------------------------------------------------
 
-export async function inspectUpdateTarget(cfg = {}, env = {}, options = {}) {
+export async function inspectUpdateTarget(cfg: MiliRecord = {}, env: MiliRecord = {}, options: MiliRecord = {}) {
   const token = String(options.token || env?.CF_API_TOKEN || env?.CLOUDFLARE_API_TOKEN || '').trim();
   const hostname = String(options.hostScriptName || '').trim();
   const configured = String(cfg.cfScriptName || env?.CF_SCRIPT_NAME || env?.WORKER_NAME || '').trim();
@@ -619,7 +619,7 @@ export async function inspectUpdateTarget(cfg = {}, env = {}, options = {}) {
   result.compatibilityDate = settings.settings?.compatibility_date || '';
   result.compatibilityFlags = Array.isArray(settings.settings?.compatibility_flags) ? settings.settings.compatibility_flags : [];
 
-  const info = await checkForUpdate(cfg, env, { token, scriptName: result.scriptName });
+  const info: MiliRecord = await checkForUpdate(cfg, env, { token, scriptName: result.scriptName });
   result.current = info.current;
   result.latest = info.latest || '';
   result.updateAvailable = info.updateAvailable === true;
@@ -629,11 +629,11 @@ export async function inspectUpdateTarget(cfg = {}, env = {}, options = {}) {
 }
 
 // در کرون: اگر بروزرسانی خودکار روشن و توکن موجود باشد، نسخهٔ تازه مستقر می‌شود
-export async function autoUpdateIfEnabled(cfg = {}, env = {}, options = {}) {
+export async function autoUpdateIfEnabled(cfg: MiliRecord = {}, env: MiliRecord = {}, options: MiliRecord = {}) {
   if (String(cfg.autoUpdate || 'no') !== 'yes') return { skipped: 'disabled' };
   const token = String(options.token || env?.CF_API_TOKEN || '').trim();
   if (!token) return { skipped: 'no-token' };
-  const info = await checkForUpdate(cfg, env, { token });
+  const info: MiliRecord = await checkForUpdate(cfg, env, { token });
   if (!info.success) return { skipped: 'manifest-unreachable' };
   if (!info.updateAvailable) return { skipped: 'up-to-date', current: info.current };
   return await applyUpdate(cfg, env, { token, hostScriptName: options.hostScriptName });

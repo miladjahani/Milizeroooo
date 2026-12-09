@@ -3,14 +3,14 @@
 // محافظت در برابر Timing Attack، مسدودسازی SSRF و مخفی‌سازی SNI دامنه Pages در ایران
 // ============================================================================
 
-import { IP_POOL_COUNTRY_NAMES } from '../config/ipPool.js';
+import { IP_POOL_COUNTRY_NAMES } from '../config/ipPool.ts';
 
 const base64TextDecoder = new TextDecoder();
 export const sharedDecoder = new TextDecoder();
 
 // دسترسی ایمن به WebCrypto در تمام محیط‌ها (Cloudflare Workers/Pages و Node.js 18+)
 export function getSafeCrypto() {
-  if (typeof globalThis !== 'undefined' && globalThis.crypto) return globalThis.crypto;
+  if (typeof globalThis !== 'undefined' && (globalThis as any).crypto) return (globalThis as any).crypto;
   if (typeof crypto !== 'undefined') return crypto;
   return null;
 }
@@ -268,7 +268,7 @@ function shortCountryLabel(cc = '') {
 // کشور از مسیر نود (proxyip/ProxyIP) گرفته می‌شود نه از آی‌پی آدرس؛ پس نام با
 // خروجی واقعی نود یکی است. متغیر نام = پروتکل + پورت + شمارهٔ یکتا تا هیچ دو
 // نودی در کلاینت هم‌نام نشوند و کاربر بتواند بر اساس پورت/پروتکل انتخاب کند.
-export function buildNodeDisplayName(meta = {}, options = {}) {
+export function buildNodeDisplayName(meta: MiliRecord = {}, options: MiliRecord = {}) {
   const protoKey = String(meta.proto || '').trim().toLowerCase();
   const protoLabel = NODE_PROTO_LABELS[protoKey] || (protoKey ? protoKey.toUpperCase() : 'Node');
   const shortProto = NODE_PROTO_SHORT[protoKey] || protoLabel;
@@ -301,7 +301,7 @@ export function buildNodeDisplayName(meta = {}, options = {}) {
 
 // اعمال نام گویا + شمارهٔ یکتا و محدودیت تعداد نودهای ساب‌لینک کاربر
 // ورودی می‌تواند شیء { link, meta } یا لینک خام باشد.
-export function finalizeMiliSubscriptionLinks(entries = [], subNodeCount = 0, options = {}) {
+export function finalizeMiliSubscriptionLinks(entries = [], subNodeCount = 0, options: MiliRecord = {}) {
   if (!Array.isArray(entries) || entries.length === 0) return [];
   const prepared = entries.map((entry, idx) => {
     const raw = typeof entry === 'string' ? entry : String(entry?.link || '');
@@ -315,7 +315,7 @@ export function finalizeMiliSubscriptionLinks(entries = [], subNodeCount = 0, op
   // یکی باشد، شمارهٔ نود و آدرس پشت آن حتی بین دو ایزولهٔ مختلف یکی می‌ماند و
   // «پرش آی‌پی» در کلاینت دیده نمی‌شود.
   prepared.sort((a, b) => (a.base < b.base ? -1 : a.base > b.base ? 1 : a.idx - b.idx));
-  const limit = parseInt(subNodeCount, 10);
+  const limit = parseInt(String(subNodeCount), 10);
   let selected = prepared;
   if (Number.isFinite(limit) && limit > 0 && prepared.length > limit) {
     // در حالت مولتی‌لوکیشن، قبل از بریدن سقف نود، از هر مقصد ProxyIP

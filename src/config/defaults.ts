@@ -3,8 +3,8 @@
 // مجهز به شادوساکس، فرگمنت، ECH، لیست‌های کشوری، قفل ۳ کاربر و چرخش خودکار آی‌پی
 // ============================================================================
 
-import { CF_EDGE_DOMAINS } from './edgeDomains.js';
-import { pickScannedProxy, scannedProxiesFor } from './proxyPool.js';
+import { CF_EDGE_DOMAINS } from './edgeDomains.ts';
+import { pickScannedProxy, scannedProxiesFor } from './proxyPool.ts';
 import {
   CFNEW_API_KEY_SALT,
   CFNEW_API_SECRET,
@@ -35,11 +35,11 @@ import {
   WARP_ENDPOINT_PORTS,
   WARP_PEER_PUBLIC_KEY,
   WARP_REGISTRATION_URL
-} from './sources.js';
+} from './sources.ts';
 
 export const BRAND_NAME = 'miliconfig';
 export const BRAND_UPPER = 'MILICONFIG';
-export const VERSION = 'v3.20.6';
+export const VERSION = 'v3.21.0';
 export const DEFAULT_ADMIN_UUID = '351c9981-04b6-4103-aa4b-864aa9c91469';
 
 // سقف سخت تعداد نودهای هر ساب‌لینک؛ حالت خودکار هم بیشتر از این نود نمی‌سازد.
@@ -335,7 +335,7 @@ export function parseNodePorts(value = '') {
 // انتخاب پورت‌ها در فرم کاربر همیشه اولویت دارد. فقط وقتی کاربر/پنل هیچ
 // مقداری نفرستاده باشد، برای ساخت خودکار از هر خانواده ۳ پورت تصادفی می‌چینیم؛
 // قبلاً مقدار پیش‌فرض یا یک لیست دستی می‌توانست دوباره تصادفی و ناپایدار شود.
-export function ensureSubscriptionPortVariety(config = {}, options = {}) {
+export function ensureSubscriptionPortVariety(config: MiliRecord = {}, options: MiliRecord = {}) {
   const random = typeof options.random === 'function' ? options.random : Math.random;
   const shuffle = (list) => {
     const copy = list.slice();
@@ -425,7 +425,7 @@ export const COUNTRY_PROXY_SOURCES = (() => {
     ...Object.keys(COUNTRY_EXTRA_PROXY_SOURCES),
     ...Object.keys(COUNTRY_META)
   ]);
-  const merged = {};
+  const merged: MiliRecord = {};
   for (const code of codes) {
     const meta = COUNTRY_META[code] || {};
     const urls = [...new Set(COUNTRY_EXTRA_PROXY_SOURCES[code] || [])];
@@ -496,7 +496,7 @@ export const PLACEMENT_REGIONS = [
 
 export const MULTI_PLACEMENT_COLOS = PLACEMENT_REGIONS.map(item => item.colo);
 
-export const PROXYIP_REGIONS = [
+export const PROXYIP_REGIONS: MiliRecord[] = [
   { code: 'DE', country: 'DE', flag: '🇩🇪', name: 'آلمان', host: 'ProxyIP.DE.CMLiussss.net' },
   { code: 'NL', country: 'NL', flag: '🇳🇱', name: 'هلند', host: 'ProxyIP.NL.CMLiussss.net' },
   { code: 'UK', country: 'GB', flag: '🇬🇧', name: 'بریتانیا', host: 'ProxyIP.GB.CMLiussss.net' },
@@ -917,7 +917,7 @@ export function normalizeAlpn(val) {
 // http/1.1 اعلام می‌شود و هیچ‌وقت h2/h3 روی لینک نمی‌نشیند.
 export const WS_NODE_ALPN = 'http/1.1';
 
-export function normalizeEffectiveConfig(rawConfig = {}) {
+export function normalizeEffectiveConfig(rawConfig: MiliRecord = {}): MiliRecord {
   const snap = {
     ...CONFIG_DEFAULTS,
     ...(rawConfig || {})
@@ -931,7 +931,7 @@ export function normalizeEffectiveConfig(rawConfig = {}) {
   // ECH فقط رمزنگاری TLS را فعال می‌کند و نباید پورت‌های HTTP را حذف کند؛
   // حذف HTTP فقط با سوییچ صریح dkby انجام می‌شود.
   snap.alpn = normalizeAlpn(snap.alpn);
-  const parsedCount = parseInt(snap.subNodeCount, 10);
+  const parsedCount = parseInt(String(snap.subNodeCount), 10);
   // ۰ = خودکار (موتور بر اساس تنظیمات، مجموعهٔ متعادل ~۸۰ نودی می‌سازد)
   snap.subNodeCount = Number.isFinite(parsedCount) && parsedCount >= 0
     ? Math.min(parsedCount, MAX_SUB_NODE_COUNT)
@@ -1033,8 +1033,8 @@ export function readEnvConfigValue(env, ...names) {
   return undefined;
 }
 
-export function getEnvConfigSnapshot(env = {}) {
-  const snap = {};
+export function getEnvConfigSnapshot(env: MiliRecord = {}) {
+  const snap: MiliRecord = {};
   for (const [key, names] of Object.entries(ENV_KEY_MAPPING)) {
     const val = readEnvConfigValue(env, ...names);
     if (val !== undefined) snap[key] = val;
