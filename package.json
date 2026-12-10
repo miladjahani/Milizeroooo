@@ -1,7 +1,7 @@
 {
   "name": "miliconfig",
-  "version": "3.20.6",
-  "description": "miliconfig v3.20 - Multi-user Cloudflare Workers & Pages Proxy Control Center with D1 Database & Advanced Obfuscation",
+  "version": "3.21.1",
+  "description": "miliconfig v3.21 - Multi-user Cloudflare Workers & Pages Proxy Control Center with D1 Database & Advanced Obfuscation",
   "type": "module",
   "main": "src/index.js",
   "scripts": {
