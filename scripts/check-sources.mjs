@@ -8,7 +8,7 @@
 // فیدهای ۴۰۴/خالی از src/config/sources.js استفاده می‌شود.
 // ============================================================================
 
-import { PROXY_FEED_REGISTRY } from '../src/config/sources.ts';
+import { PROXY_FEED_REGISTRY } from '../src/config/sources.js';
 
 const args = process.argv.slice(2);
 const readArg = name => {

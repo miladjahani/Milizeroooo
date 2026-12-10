@@ -6,7 +6,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
 import { obfuscateWorkerBundle } from './obfuscate.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -15,48 +14,33 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 
 // ترتیب دقیق ماژول‌ها برای باندلینگ یکپارچه بدون وابستگی به باندلر خارجی
 const MODULE_ORDER = [
-  'src/config/edgeDomains.ts',
-  'src/config/proxyPool.ts',
-  'src/config/sources.ts',
-  'src/config/ipPool.ts',
-  'src/config/defaults.ts',
-  'src/config/presets.ts',
-  'src/ui/pwaIconsData.ts',
-  'src/ui/pwa.ts',
-  'src/core/utils.ts',
-  'src/core/shadowsocksAead.ts',
-  'src/core/updater.ts',
-  'src/core/proxyGeo.ts',
-  'src/core/edgePool.ts',
-  'src/ui/icons.ts',
-  'src/db/d1.ts',
-  'src/subscription/converters.ts',
-  'src/subscription/generator.ts',
-  'src/subscription/masqueBundle.ts',
-  'src/telegram/webProxy.ts',
-  'src/core/runtime.ts',
-  'src/api/handlers.ts',
-  'src/ui/loginHtml.ts',
-  'src/ui/landingHtml.ts',
-  'src/ui/statusHtml.ts',
-  'src/ui/adminHtml.ts',
-  'src/index.ts'
+  'src/config/edgeDomains.js',
+  'src/config/proxyPool.js',
+  'src/config/sources.js',
+  'src/config/ipPool.js',
+  'src/config/defaults.js',
+  'src/config/presets.js',
+  'src/ui/pwaIconsData.js',
+  'src/ui/pwa.js',
+  'src/core/utils.js',
+  'src/core/shadowsocksAead.js',
+  'src/core/updater.js',
+  'src/core/proxyGeo.js',
+  'src/core/edgePool.js',
+  'src/ui/icons.js',
+  'src/db/d1.js',
+  'src/subscription/converters.js',
+  'src/subscription/generator.js',
+  'src/subscription/masqueBundle.js',
+  'src/telegram/webProxy.js',
+  'src/core/runtime.js',
+  'src/api/handlers.js',
+  'src/ui/loginHtml.js',
+  'src/ui/camouflageHtml.js',
+  'src/ui/statusHtml.js',
+  'src/ui/adminHtml.js',
+  'src/index.js'
 ];
-
-// تایپ‌اسکریپت به جاوااسکریپت استاندارد ES2022 تبدیل می‌شود و بعد همان
-// باندلر داخلی (حذف import/export و ابهام‌سازی) روی خروجی کار می‌کند.
-function transpileTypeScript(source, filePath) {
-  const result = ts.transpileModule(source, {
-    fileName: filePath,
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      removeComments: false,
-      importHelpers: false
-    }
-  });
-  return result.outputText;
-}
 
 function stripLocalImportsAndExports(code, isEntryPoint = false) {
   const lines = code.split('\n');
@@ -123,9 +107,8 @@ async function buildAll() {
       throw new Error(`فایل ماژول یافت نشد: ${relPath}`);
     }
     const raw = fs.readFileSync(fullPath, 'utf8');
-    const isEntry = relPath === 'src/index.ts';
-    const compiled = transpileTypeScript(raw, fullPath);
-    const cleaned = stripLocalImportsAndExports(compiled, isEntry);
+    const isEntry = relPath === 'src/index.js';
+    const cleaned = stripLocalImportsAndExports(raw, isEntry);
     chunks.push(`// --- MODULE: ${relPath} ---\n${cleaned}\n`);
   }
 

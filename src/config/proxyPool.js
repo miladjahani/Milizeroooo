@@ -3682,7 +3682,7 @@ for (const item of SCANNED_PROXIES) {
 
 // شمارش هر کشور برای نمایش در پنل و انتخاب خودکار
 export const SCANNED_COUNTRY_COUNTS = (() => {
-  const out: MiliRecord = {};
+  const out = {};
   for (const [cc, list] of SCANNED_BY_CC) out[cc] = list.length;
   return out;
 })();

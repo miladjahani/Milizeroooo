@@ -1,12 +1,12 @@
-import { buildWarpMasqueNodes, WARP_MASQUE_SNI } from './generator.ts';
-import { BRAND_NAME } from '../config/defaults.ts';
+import { buildWarpMasqueNodes, WARP_MASQUE_SNI } from './generator.js';
+import { BRAND_NAME } from '../config/defaults.js';
 
 // ============================================================================
 // بستهٔ مستقل WARP MASQUE (HTTP/3 CONNECT-IP)
 // ساب جدا از WARP وایرگارد؛ فقط کلاینت‌هایی که نوع masque را می‌شناسند
 // (Mihomo/Clash.Meta، FlClash، Clash Verge، Hiddify) آن را می‌خوانند.
 // ============================================================================
-export async function buildWarpMasqueBundle(cfg: MiliRecord = {}, options: MiliRecord = {}) {
+export async function buildWarpMasqueBundle(cfg = {}, options = {}) {
   const nodes = await buildWarpMasqueNodes(cfg).catch(() => []);
   const seed = String(options.seed || 'public');
   const dnsList = ['1.1.1.1', '1.0.0.1'];

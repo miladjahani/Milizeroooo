@@ -3,8 +3,7 @@
 // و اعمال دقیق تنظیمات هر کاربر + محدودیت تعداد نودها در ساب (subNodeCount)
 // ============================================================================
 
-import { loadCountryProxyPool, saveCountryProxyPool } from '../db/d1.ts';
-import { pickScannedProxy, scannedProxiesFor } from '../config/proxyPool.ts';
+import { pickScannedProxy, scannedProxiesFor } from '../config/proxyPool.js';
 import {
   BRAND_NAME,
   CF_EDGE_DOMAINS,
@@ -43,7 +42,7 @@ import {
   proxyIpHostForCode,
   encodeProxyTargetToken,
   sanitizeProxyTarget
-} from '../config/defaults.ts';
+} from '../config/defaults.js';
 import {
   addressFamilyLabel,
   buildAntiFilterSni,
@@ -58,11 +57,11 @@ import {
   md5Hex,
   normalizeNodeHost,
   parseAddressAndPort
-} from '../core/utils.ts';
-import { NEXUS_COUNTRY_PROXY_BASE, NEXUS_IPV4_SOURCES } from '../config/sources.ts';
-import { verifyCountryProxies } from '../core/proxyGeo.ts';
-import { loadGlobalConfig } from '../db/d1.ts';
-import { getEdgePool, pickFromPool } from '../core/edgePool.ts';
+} from '../core/utils.js';
+import { NEXUS_COUNTRY_PROXY_BASE, NEXUS_IPV4_SOURCES } from '../config/sources.js';
+import { verifyCountryProxies } from '../core/proxyGeo.js';
+import { loadGlobalConfig } from '../db/d1.js';
+import { getEdgePool, pickFromPool } from '../core/edgePool.js';
 import {
   generateClashConfig,
   generateLoonConfig,
@@ -70,7 +69,7 @@ import {
   generateResidentialChainConfig,
   generateSingboxConfig,
   generateSurgeConfig
-} from './converters.ts';
+} from './converters.js';
 
 // هش پایدار برای انتخاب «آی‌پی ثابت» هر کاربر: آدرس نود نباید با هر بار
 // خواندن ساب‌لینک عوض شود (درخواست: آی‌پی در کلاینت ثابت بماند).
@@ -149,7 +148,7 @@ export async function selectFallbackProxyAddress(workerRegion = '', enableRegion
 // ============================================================================
 // مقدار پارامتر ECH در لینک‌ها — همان قالب قبلی: «دامنه ECH + آدرس DNS»
 // ============================================================================
-export function buildEchParamValue(cfg: MiliRecord = {}) {
+export function buildEchParamValue(cfg = {}) {
   if (cfg.ech !== 'yes') return '';
   const dnsVal = cfg.customDNS || CONFIG_DEFAULTS.customDNS;
   const echDomain = cfg.customECHDomain || CONFIG_DEFAULTS.customECHDomain;
@@ -214,7 +213,7 @@ function activeColo(value = '') {
 
 // یک برنامهٔ مسیریابی برای هر ساب می‌سازد: لیست Placementها (برای Remark)
 // و لیست مقصدهای ProxyIP (برای مسیر). آدرس نود/استخر ۶۹۶ کاملاً جدا می‌ماند.
-export function buildNodeRoutingPlan(cfg: MiliRecord = {}, requestColo = '') {
+export function buildNodeRoutingPlan(cfg = {}, requestColo = '') {
   const placement = normalizePlacementValue(cfg.placement, cfg.placementColo);
   const colo = activeColo(requestColo);
   let placements = [];
@@ -304,7 +303,7 @@ function annotateRoutingItem(item, plan, index) {
 
 // مسیر یکتای هر نوع نود (vless/trojan/xhttp/ss) و هر کشور؛ ورکر به مسیر حساس نیست
 // و همین مسیر را در درخواست WebSocket می‌بیند، پس تفکیک مسیرها اتصال را خراب نمی‌کند.
-export function buildNodePath(proto, cfg: MiliRecord = {}, wkOverride = '', item = null) {
+export function buildNodePath(proto, cfg = {}, wkOverride = '', item = null) {
   // الگوی مسیر انتخاب‌شده در پنل (patt) دقیقاً روی نودها اعمال می‌شود
   const pattern = String(cfg.patt || '/?ed=2048').replace(/\{random\}/g, () => Math.random().toString(36).slice(2, 10));
   const qIdx = pattern.indexOf('?');
@@ -331,7 +330,7 @@ export function buildNodePath(proto, cfg: MiliRecord = {}, wkOverride = '', item
 }
 
 // پارامتر فرگمنت TLS مطابق فرمت کلاینتی v2rayNG/NekoBox: «طول,فاصله,نوع‌پکت»
-export function buildFragmentValue(cfg: MiliRecord = {}) {
+export function buildFragmentValue(cfg = {}) {
   // کلید اصلی روشن/خاموش فرگمنت؛ شادوساکس همیشه بدون فرگمنت ساخته می‌شود
   if (cfg.frag === 'no') return '';
   const presetId = String(cfg.fragmentPreset || 'off');
@@ -353,7 +352,7 @@ export function buildFragmentValue(cfg: MiliRecord = {}) {
 // همه حالت‌های پورت یک آدرس: تمام پورت‌های TLS و HTTP انتخاب‌شده.
 // بنابراین تعداد نودهای هر آدرس/پروتکل با تعداد پورت‌های انتخابی بالا می‌رود،
 // نه با یک سقف ثابت.
-export function buildPortVariants(cfg: MiliRecord = {}, item: MiliRecord = {}, index = 0) {
+export function buildPortVariants(cfg = {}, item = {}, index = 0) {
   const disableNonTls = cfg.dkby === 'yes';
   // پورت آدرس‌های ترجیحی/مخزن فقط یک تزریق پیش‌فرض است؛ انتخاب کاربر در
   // cfg.ports همیشه اولویت دارد. پورت صریح فقط برای سرور اصلی یا پروکسی معتبر است.
@@ -525,7 +524,7 @@ function isIpv4Literal(host) {
 }
 
 // اعمال واقعی سوییچ‌های IPv4/IPv6 روی تمام منابع آی‌پی (ثابت، ترجیحی، کشوری و ...)
-export function filterAddressFamily(list, cfg: MiliRecord = {}) {
+export function filterAddressFamily(list, cfg = {}) {
   const allowV4 = cfg.ipv4 !== 'no';
   const allowV6 = cfg.ipv6 !== 'no';
   return (Array.isArray(list) ? list : []).filter(item => {
@@ -546,7 +545,7 @@ function isProxyLikeNodeHost(host = '') {
   return h.includes('cmliussss.net') || h.includes('proxyip.') || /(^|\.)bpb\./i.test(h);
 }
 
-export function getStaticCfAddresses(cfg: MiliRecord = {}) {
+export function getStaticCfAddresses(cfg = {}) {
   const v4 = cfg.ipv4 === 'no' ? [] : OFFICIAL_DIRECT_IPS.slice();
   const v6 = cfg.ipv6 === 'no' ? [] : OFFICIAL_DIRECT_IPV6.slice();
   // آدرس‌های دستی هر کاربر هم به استخر ثابت اضافه می‌شوند تا نودهای زنجیره‌ای
@@ -569,7 +568,7 @@ export function getStaticCfAddresses(cfg: MiliRecord = {}) {
 // ساخت نودهای چندلوکیشن: آدرس = آی‌پی ثابت CF، و پروکسی کشور از طریق ?s= در مسیر ws
 const LOCATION_PROXY_SCHEMES = ['socks5://', 'socks://', 'http://', 'https://'];
 
-export function buildLocationSourceList(proxyPool = [], cfg: MiliRecord = {}, fallbackHost = '', seed = '') {
+export function buildLocationSourceList(proxyPool = [], cfg = {}, fallbackHost = '', seed = '') {
   const usable = (Array.isArray(proxyPool) ? proxyPool : []).filter(item => {
     const p = String(item?.proxy || '').trim();
     return LOCATION_PROXY_SCHEMES.some(s => p.toLowerCase().startsWith(s));
@@ -590,7 +589,7 @@ export function buildLocationSourceList(proxyPool = [], cfg: MiliRecord = {}, fa
   const addressPool = staticIps.length > 0 ? staticIps : (fallbackHost ? [fallbackHost] : []);
   if (addressPool.length === 0) return [];
 
-  const wanted = Math.max(1, Math.min(parseInt(String(cfg.locationNodeCount), 10) || 8, usable.length));
+  const wanted = Math.max(1, Math.min(parseInt(cfg.locationNodeCount, 10) || 8, usable.length));
   // انتخاب پایدار بر اساس seed کاربر (نه زمان): با هر بار خواندن ساب‌لینک
   // همان پروکسی‌ها برمی‌گردند تا آی‌پی نود در کلاینت عوض نشود.
   const bucket = seed ? stableAddressSeed(String(seed) + '-loc') : 0;
@@ -688,7 +687,7 @@ export function parseCustomPreferredString(yxStr = '') {
   return { ipList, domainList, proxyList };
 }
 
-export async function fetchUouinPreferredIps(cfg: MiliRecord = {}) {
+export async function fetchUouinPreferredIps(cfg = {}) {
   const lineMap = {
     ctcc: '电信',
     cucc: '联通',
@@ -714,7 +713,7 @@ export async function fetchUouinPreferredIps(cfg: MiliRecord = {}) {
     });
     clearTimeout(timer);
     if (!resp.ok) return [];
-    const data: MiliRecord = await resp.json();
+    const data = await resp.json();
     const groups = data && data.data;
     if (!groups) return [];
     const results = [];
@@ -870,7 +869,7 @@ export async function refreshCountryProxyPool(env, code) {
   return { code: cc, candidates: candidates.length, verified: verified.length };
 }
 
-async function getVerifiedCountryProxies(code, urls, options: MiliRecord = {}) {
+async function getVerifiedCountryProxies(code, urls, options = {}) {
   const need = Math.max(1, parseInt(options.need, 10) || 4);
   const verify = options.verify !== false;
   const deadline = Number(options.deadline) || Date.now() + 3500;
@@ -891,7 +890,7 @@ async function getVerifiedCountryProxies(code, urls, options: MiliRecord = {}) {
     try {
       const hit = await cache.match(cacheKey);
       if (hit) {
-        const cached: MiliRecord = await hit.json();
+        const cached = await hit.json();
         if (Array.isArray(cached?.list)) return cached.list;
       }
     } catch (_e) {}
@@ -956,7 +955,7 @@ async function getVerifiedCountryProxies(code, urls, options: MiliRecord = {}) {
 // فقط دامنه‌هایی که واقعاً به همین ورکر مسیر می‌شوند معتبرند؛ دامنهٔ دلخواه باعث
 // می‌شود نود به سایت دیگری وصل شود.
 // ---------------------------------------------------------------------------
-function resolveFrontHosts(workerHost, cfg: MiliRecord = {}) {
+function resolveFrontHosts(workerHost, cfg = {}) {
   const out = [];
   const push = (value) => {
     const host = normalizeNodeHost(value);
@@ -1252,7 +1251,7 @@ export function pickEdgeDomains(count, seed = '') {
   return out;
 }
 
-export function buildPanelDomainNodes(workerHost, cfg: MiliRecord = {}) {
+export function buildPanelDomainNodes(workerHost, cfg = {}) {
   const host = normalizeNodeHost(workerHost);
   if (!host) return [];
   const count = Math.max(1, Math.min(parseInt(cfg.pdCount, 10) || 2, 20));
@@ -1377,7 +1376,7 @@ export function generateWireGuardIdentity() {
 let warpRegCache = { key: '', at: 0, data: null };
 const WARP_REG_CACHE_TTL = 6 * 60 * 60 * 1000;
 
-async function applyWarpLicense(deviceId, license): Promise<MiliRecord | null> {
+async function applyWarpLicense(deviceId, license) {
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6000);
@@ -1400,7 +1399,7 @@ async function applyWarpLicense(deviceId, license): Promise<MiliRecord | null> {
 }
 
 // ثبت‌نام دستگاه رایگان WARP برای دریافت reserved/آدرس تونل/کلید همتا (و ارتقای لایسنس در حالت PRO)
-export async function fetchWarpRegistration(cfg: MiliRecord = {}, force = false) {
+export async function fetchWarpRegistration(cfg = {}, force = false) {
   const license = String(cfg.warpLicense || '').trim();
   const cacheKey = license ? `lic:${license}` : 'free';
   if (!force && warpRegCache.data && warpRegCache.key === cacheKey && Date.now() - warpRegCache.at < WARP_REG_CACHE_TTL) {
@@ -1430,7 +1429,7 @@ export async function fetchWarpRegistration(cfg: MiliRecord = {}, force = false)
     });
     clearTimeout(timer);
     if (!resp.ok) return null;
-    let device: MiliRecord = await resp.json();
+    let device = await resp.json();
     if (license && device?.id) {
       const upgraded = await applyWarpLicense(device.id, license);
       if (upgraded && upgraded.config) device = upgraded;
@@ -1498,7 +1497,7 @@ function derTlv(tag, bytes) {
 }
 
 // کلید خصوصی P-256 را از JWK به قالب SEC1 DER می‌برد (چیزی که Mihomo می‌خواهد)
-function buildSec1PrivateKey(jwk: MiliRecord = {}) {
+function buildSec1PrivateKey(jwk = {}) {
   const oidPrime256v1 = Uint8Array.from([0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07]);
   const version = Uint8Array.from([0x02, 0x01, 0x01]);
   const privateKey = derTlv(0x04, base64ToBytes(jwk.d || ''));
@@ -1514,7 +1513,7 @@ function buildSec1PrivateKey(jwk: MiliRecord = {}) {
 }
 
 // ثبت‌نام دستگاه MASQUE: اول ساخت دستگاه، بعد ارتقا به tunnel_type=masque با کلید P-256
-async function fetchWarpMasqueRegistration(cfg: MiliRecord = {}, force = false) {
+async function fetchWarpMasqueRegistration(cfg = {}, force = false) {
   const license = String(cfg.warpLicense || '').trim();
   const cacheKey = license ? `masque-lic:${license}` : 'masque-free';
   if (!force && warpMasqueCache.data && warpMasqueCache.key === cacheKey && Date.now() - warpMasqueCache.at < WARP_REG_CACHE_TTL) {
@@ -1548,7 +1547,7 @@ async function fetchWarpMasqueRegistration(cfg: MiliRecord = {}, force = false) 
     });
     clearTimeout(timer);
     if (!created.ok) return null;
-    const device: MiliRecord = await created.json();
+    const device = await created.json();
     if (!device?.id || !device?.token) return null;
 
     const upgradeCtrl = new AbortController();
@@ -1571,7 +1570,7 @@ async function fetchWarpMasqueRegistration(cfg: MiliRecord = {}, force = false) 
     });
     clearTimeout(upgradeTimer);
     if (!upgraded.ok) return null;
-    const reg: MiliRecord = await upgraded.json();
+    const reg = await upgraded.json();
     const peer = reg?.config?.peers?.[0] || {};
     const edgePublicKey = String(peer.public_key || '').replace(/-----[^-]+-----/g, '').replace(/\s+/g, '');
     const endpointHost = String(peer?.endpoint?.v4 || '').split(':')[0];
@@ -1597,7 +1596,7 @@ async function fetchWarpMasqueRegistration(cfg: MiliRecord = {}, force = false) 
 
 // نودهای MASQUE: چند پورت از همان لبهٔ ثبت‌شده — لوکیشن خروج را کلادفلر انتخاب می‌کند
 // و قابل پین‌کردن نیست؛ پس برچسب هر نود پورت/لبه است، نه کشور.
-export async function buildWarpMasqueNodes(cfg: MiliRecord = {}) {
+export async function buildWarpMasqueNodes(cfg = {}) {
   if (!isEnabledValue(cfg.warpMasque, true)) return [];
   const reg = await fetchWarpMasqueRegistration(cfg);
   if (!reg) return [];
@@ -1697,7 +1696,7 @@ function buildAwgSignatureCps(idx, next) {
   return `<b 0x${hex}><t><rd ${letters}><r ${rand}>`;
 }
 
-export function buildAmneziaWgParams(config: MiliRecord = {}) {
+export function buildAmneziaWgParams(config = {}) {
   const version = normalizeAwgVersion(config.awgv);
   const seed = `${config.seed || ''}:${config.server || WARP_DEFAULT_HOST}:${config.port || WARP_DEFAULT_PORT}:${config.publicKey || WARP_PEER_PUBLIC_KEY}:v${version}`;
   let h = awgHash(seed) || 1;
@@ -1712,7 +1711,7 @@ export function buildAmneziaWgParams(config: MiliRecord = {}) {
   // پس S همیشه صفر و H1..H4 همان ۱..۴ وایرگارد می‌ماند؛ فقط بسته‌های Junk و
   // بسته‌های امضایی (که سمت سرور نادیده گرفته می‌شوند) فعال‌اند.
   const fullObfuscation = config.obfuscateHandshake === true && version === '1';
-  const base: MiliRecord = {
+  const base = {
     version,
     jc,
     jmin,
@@ -1748,7 +1747,7 @@ export function buildAmneziaWgParams(config: MiliRecord = {}) {
 }
 
 // قالب استاندارد wireguard:// (سازگار با v2rayN/NekoBox/Hiddify) + پارامترهای AmneziaWG
-export function buildWireguardLink(config: MiliRecord = {}, name = 'WARP') {
+export function buildWireguardLink(config = {}, name = 'WARP') {
   const host = String(config.server || WARP_DEFAULT_HOST);
   const endpoint = host.includes(':') ? `[${host}]` : host;
   const awg = config.awg === false ? null : buildAmneziaWgParams({ ...config, awgv: config.awgv || '3' });
@@ -1778,7 +1777,7 @@ export function buildWireguardLink(config: MiliRecord = {}, name = 'WARP') {
 
 // فایل کانفیگ .conf قابل ایمپورت در AmneziaWG / WireGuard
 // (کلیدهای Reserved عمداً به‌صورت کامنت می‌آیند تا پارسر کلاینت خطا ندهد)
-export function buildWireGuardConf(config: MiliRecord = {}, name = 'WARP') {
+export function buildWireGuardConf(config = {}, name = 'WARP') {
   const awg = buildAmneziaWgParams(config);
   const endpointHost = String(config.server || WARP_DEFAULT_HOST);
   const endpoint = endpointHost.includes(':') ? `[${endpointHost}]` : endpointHost;
@@ -1828,7 +1827,7 @@ export function buildWireGuardConf(config: MiliRecord = {}, name = 'WARP') {
 
 // کانفیگ WireGuard استاندارد (بدون پارامترهای امنزیا) — برای کلاینت‌هایی که
 // AmneziaWG ندارند ولی WARP ساده را کامل پشتیبانی می‌کنند.
-export function buildPlainWireGuardConf(config: MiliRecord = {}, name = 'WARP') {
+export function buildPlainWireGuardConf(config = {}, name = 'WARP') {
   const endpointHost = String(config.server || WARP_DEFAULT_HOST);
   const endpoint = endpointHost.includes(':') ? `[${endpointHost}]` : endpointHost;
   const mtu = parseInt(config.mtu, 10) || 1280;
@@ -1875,7 +1874,7 @@ function warpEndpointTag(host) {
   return String(host).replace(/:/g, '-').replace(/-{2,}/g, '-').replace(/^-|-$/g, '');
 }
 
-export async function buildWarpConfBundle(cfg: MiliRecord = {}, options: MiliRecord = {}) {
+export async function buildWarpConfBundle(cfg = {}, options = {}) {
   const registered = await fetchWarpRegistration(cfg);
   const base = registered || buildFallbackWarpConfig();
   const awgv = normalizeAwgVersion(cfg.awgv);
@@ -2041,7 +2040,7 @@ export async function buildWarpConfBundle(cfg: MiliRecord = {}, options: MiliRec
       'allowed-ips: ["0.0.0.0/0", "::/0"]',
       'remote-dns-resolve: true'
     ];
-    if (Number(awgv) >= 2) {
+    if (awgv >= 2) {
       parts.push(`amnezia-wg-option: { jc: ${awg.jc}, jmin: ${awg.jmin}, jmax: ${awg.jmax}, s1: 0, s2: 0, h1: 1, h2: 2, h3: 3, h4: 4 }`);
     }
     return `  - { ${parts.join(', ')} }`;
@@ -2166,7 +2165,7 @@ export async function buildWarpConfBundle(cfg: MiliRecord = {}, options: MiliRec
 }
 
 // خانوادهٔ WARP: یک نود WARP، یک نود WARP PRO (با لایسنس) و N نود چندلوکیشن
-export async function buildWarpFamilyLinks(cfg: MiliRecord = {}, options: MiliRecord = {}) {
+export async function buildWarpFamilyLinks(cfg = {}, options = {}) {
   const links = [];
   // always=true (ساب‌لینک و دانلود بدون تنظیم) → WARP و WARP PRO همیشه ساخته می‌شوند
   const always = options.always === true;
@@ -2226,7 +2225,7 @@ export async function buildWarpFamilyLinks(cfg: MiliRecord = {}, options: MiliRe
 // می‍کند تا سرویس‌هایی که آی‌پی ایران را مسدود می‌کنند باز شوند. انتخاب پایدار
 // است تا با هر بار خواندن ساب‌لینک عوض نشود.
 // ============================================================================
-export function resolveSanctionsProxy(cfg: MiliRecord = {}, seed = '') {
+export function resolveSanctionsProxy(cfg = {}, seed = '') {
   // p صریح همیشه اولویت دارد؛ تحریم‌شکن نباید مقدار دستی کاربر را دور بزند.
   const explicit = splitProxyIpList(cfg.p);
   if (explicit.length) {
@@ -2326,7 +2325,7 @@ async function fetchNexusCleanIps() {
 
 // لیست ProxyIP کشور انتخاب‌شده؛ اگر p دستی با کشور انتخابی هم‌خوان باشد همان
 // دستی حفظ می‌شود، وگرنه منبع معتبر همان کشور جایگزین می‌شود.
-export async function resolveCountryEgressProxies(code = '', cfg: MiliRecord = {}) {
+export async function resolveCountryEgressProxies(code = '', cfg = {}) {
   const cc = String(code || '').toUpperCase();
   if (!/^[A-Z]{2}$/.test(cc)) return { code: cc, proxies: [], source: 'none' };
   const explicit = splitProxyIpList(cfg.p);
@@ -2410,7 +2409,7 @@ async function writeSharedCache(env, key, payload) {
   } catch (_e) {}
 }
 
-async function fetchPreferredIpsCached(cfg: MiliRecord = {}, env = null) {
+async function fetchPreferredIpsCached(cfg = {}, env = null) {
   const key = [cfg.ipv4, cfg.ipv6, cfg.ispMobile, cfg.ispUnicom, cfg.ispTelecom].join('|');
   const sharedKey = 'preferred_ips_cache_' + stableAddressSeed(key);
   if (preferredIpsCache.key === key && Date.now() - preferredIpsCache.at < PREFERRED_CACHE_TTL) {
@@ -2438,7 +2437,7 @@ const NODES_CACHE_TTL = 5 * 60 * 1000;
 const NODES_CACHE_MAX = 80;
 const nodesCache = new Map();
 
-function buildNodesCacheKey(workerHost, userOrConfig, cfg, overrides: MiliRecord = {}, epoch = 0) {
+function buildNodesCacheKey(workerHost, userOrConfig, cfg, overrides = {}, epoch = 0) {
   const uuid = String(userOrConfig?.uuid || overrides.uuid || 'default').toLowerCase();
   const params = [
     overrides.set || '', overrides.country || '', overrides.region || '',
@@ -2474,7 +2473,7 @@ function rememberNodes(key, links) {
 
 // تولید لیست کامل لینک‌های نود برای کاربر با نام‌گذاری گویا (کشور/پروتکل/خانوادهٔ آدرس)
 // و رعایت سقف تعداد نود در ساب
-export async function generateUserNodesList(userOrConfig, workerHost, queryOverrides: MiliRecord = {}) {
+export async function generateUserNodesList(userOrConfig, workerHost, queryOverrides = {}) {
   const rawCfg = userOrConfig?.config ? userOrConfig.config : (userOrConfig || {});
   const cfg = normalizeEffectiveConfig(rawCfg);
   // تعداد نود هدف: عدد صریح تنظیمات کاربر = دقیقاً همان تعداد (بدون کف و بدون
@@ -2704,7 +2703,7 @@ export async function generateUserNodesList(userOrConfig, workerHost, queryOverr
     // (بدون تست) حفظ می‌شود تا تعداد نودها کم نشود.
     const verifyEnabled = String(queryOverrides.verify || '') !== '0' && wantedCountries.length <= 2;
     const deadline = Date.now() + COUNTRY_VERIFIED_DEADLINE_MS;
-    const needPerCountry = Math.max(2, Math.min(6, parseInt(String(cfg.locationNodeCount), 10) || 6));
+    const needPerCountry = Math.max(2, Math.min(6, parseInt(cfg.locationNodeCount, 10) || 6));
     const countryLists = await Promise.all(wantedCountries.map(code => {
       const urls = (COUNTRY_PROXY_SOURCES[code]?.urls || []).join(',');
       if (!urls) return Promise.resolve(null);
@@ -3005,7 +3004,7 @@ export async function handleSubscriptionResponse(request, userOrConfig, url = nu
     });
   }
 
-  const queryOverrides: MiliRecord = {
+  const queryOverrides = {
     wk: url.searchParams.get('wk') || '',
     colo: String(request.cf?.colo || '').toUpperCase(),
     proto: url.searchParams.get('proto') || '',

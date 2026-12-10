@@ -1,28 +1,4 @@
-# miliconfig v3.21.0 — مرکز کنترل زیرساخت پروکسی روی Cloudflare Workers & Pages + D1
-
-![Version](https://img.shields.io/badge/version-v3.21.0--TypeScript-7cf0c8?style=flat-square&labelColor=0b140b)
-
-## v3.21 — TypeScript و ظاهر تازه
-
-- همهٔ ماژول‌ها به TypeScript منتقل شده‌اند (`src/**/*.ts`).
-- `npm run typecheck` تایپ‌چک را اجرا می‌کند و باید بدون خطا تمام شود.
-- `npm run build` فایل‌های `.ts` را به `_worker.js` تبدیل و مبهم‌سازی می‌کند.
-- پنل، صفحهٔ ورود، صفحهٔ وضعیت و ریشهٔ دامنه بازطراحی شده‌اند.
-- ریشه یک صفحهٔ معرفی ساده است: بدون فرم ورود، بدون محتوای شخص ثالث و با نشانی گزارش سوءاستفاده.
-- `robots.txt` و هدر `X-Robots-Tag` همهٔ مسیرهای عمومی را از فهرست موتورهای جست‌وجو بیرون نگه می‌دارند.
-
-### استقرار
-
-مسیر استقرار تغییری نکرده است: فایل `_worker.js` در ریشهٔ مخزن ساخته می‌شود و
-مخزن [Milisteghrarcf](https://github.com/miladjahani/Milisteghrarcf) همچنان همین فایل را
-برای استقرار می‌خواند. `version.json` نسخهٔ جاری و نشانی باندل را اعلام می‌کند.
-
-```shell
-npm install        # نصب ابزارها
-npm run typecheck  # بررسی تایپ‌ها
-npm run build      # ساخت _worker.js
-npm test           # تست باندل ساخته‌شده
-```
+# miliconfig v3.9.1 — مرکز کنترل زیرساخت پروکسی روی Cloudflare Workers & Pages + D1
 
 ![Version](https://img.shields.io/badge/version-v3.9.1--D1-b5ff4d?style=flat-square&labelColor=0b140b)
 ![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers%20%26%20Pages-84cc16?style=flat-square&labelColor=0b140b)

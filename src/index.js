@@ -3,10 +3,11 @@
 // مجهز به لایه دیتابیس D1، مدیریت چندکاربره، نام‌گذاری number+miliconfig و محافظ ضد خطای 1101
 // ============================================================================
 
-import { ADMIN_SUB_NODE_COUNT, BRAND_NAME, DIRECT_DOMAINS, OFFICIAL_DIRECT_IPS, OFFICIAL_DIRECT_IPV6, VERSION } from './config/defaults.ts';
+import { ADMIN_SUB_NODE_COUNT, BRAND_NAME, DIRECT_DOMAINS, OFFICIAL_DIRECT_IPS, OFFICIAL_DIRECT_IPV6 } from './config/defaults.js';
 import {
   ensureD1Schema,
   getOrCreateAdminPath,
+  getOrCreateCamouflageSite,
   getStorageDiagnostics,
   getUserByIdOrToken,
   hasAdminPassword,
@@ -14,10 +15,10 @@ import {
   loadGlobalConfig,
   recordUserActivity,
   verifyAdminSession
-} from './db/d1.ts';
-import { handleWebSocketUpgrade, handleXhttpPostRequest } from './core/runtime.ts';
-import { warmEdgePool } from './core/edgePool.ts';
-import { autoUpdateIfEnabled } from './core/updater.ts';
+} from './db/d1.js';
+import { handleWebSocketUpgrade, handleXhttpPostRequest } from './core/runtime.js';
+import { warmEdgePool } from './core/edgePool.js';
+import { autoUpdateIfEnabled } from './core/updater.js';
 import {
   MULTI_COUNTRY_CODES,
   buildWarpConfBundle,
@@ -25,10 +26,10 @@ import {
   generateUserNodesList,
   handleSubscriptionResponse,
   refreshCountryProxyPool
-} from './subscription/generator.ts';
-import { buildWarpMasqueBundle } from './subscription/masqueBundle.ts';
-import { isPrivateOrReservedTarget, timingSafeEqualStr } from './core/utils.ts';
-import { IP_POOL, IP_POOL_COUNTRIES, IP_POOL_SIZE, IPV6_POOL, poolRandomAddressLines, poolSubscriptionText } from './config/ipPool.ts';
+} from './subscription/generator.js';
+import { buildWarpMasqueBundle } from './subscription/masqueBundle.js';
+import { isPrivateOrReservedTarget, timingSafeEqualStr } from './core/utils.js';
+import { IP_POOL, IP_POOL_COUNTRIES, IP_POOL_SIZE, IPV6_POOL, poolRandomAddressLines, poolSubscriptionText } from './config/ipPool.js';
 import {
   handleAuthApi,
   handleAutoUpdateSetupApi,
@@ -42,18 +43,18 @@ import {
   handleUpdateApi,
   handleUpdateBundle,
   handleUsersApi
-} from './api/handlers.ts';
+} from './api/handlers.js';
 import {
   handleTelegramProxyAdminApi,
   handleTelegramProxyGenericRequest,
   handleTelegramProxySessionRequest,
   handleTelegramProxyWs
-} from './telegram/webProxy.ts';
-import { renderLoginPage } from './ui/loginHtml.ts';
-import { renderLandingPage } from './ui/landingHtml.ts';
-import { renderUserStatusPageHtml } from './ui/statusHtml.ts';
-import { renderAdminDashboardHtml } from './ui/adminHtml.ts';
-import { pwaIconResponse, pwaManifestResponse, pwaServiceWorkerResponse } from './ui/pwa.ts';
+} from './telegram/webProxy.js';
+import { renderLoginPage } from './ui/loginHtml.js';
+import { CAMOUFLAGE_SITE_IDS, renderCamouflageSite } from './ui/camouflageHtml.js';
+import { renderUserStatusPageHtml } from './ui/statusHtml.js';
+import { renderAdminDashboardHtml } from './ui/adminHtml.js';
+import { pwaIconResponse, pwaManifestResponse, pwaServiceWorkerResponse } from './ui/pwa.js';
 
 // پرچم آماده‌سازی یک‌بارهٔ اسکیمای D1 در هر ایزوله
 let schemaReady = false;
@@ -76,7 +77,7 @@ function isAdminAuthorizedPath(prefixPath, adminUuid, customPath) {
 export default {
   // کرون: هر ۲۰ دقیقه استخر پروکسی تأییدشدهٔ کشورها در D1 تازه می‌شود تا
   // ساب‌لیک (به‌ویژه حالت MULTI) بدون تست زمان‌بر و با کشور درست سرو شود.
-  async scheduled(_event, env: MiliRecord = {}, ctx: MiliRecord = {}) {
+  async scheduled(_event, env = {}, ctx = {}) {
     const task = (async () => {
       const results = [];
       // استخر لبهٔ کلادفلر (IPv4/IPv6/دامنه) در هر اجرای کرون تازه می‌شود
@@ -113,7 +114,7 @@ export default {
     return task;
   },
 
-  async fetch(request, env: MiliRecord = {}, ctx: MiliRecord = {}) {
+  async fetch(request, env = {}, ctx = {}) {
     try {
       const url = new URL(request.url);
       const upgradeHeader = (request.headers.get('Upgrade') || '').toLowerCase();
@@ -138,7 +139,7 @@ export default {
         const match = raw.match(new RegExp('(?:^|;\\s*)' + name + '=([^;]*)'));
         return match ? decodeURIComponent(match[1]) : '';
       };
-      const loginPageResponse = async (extra: MiliRecord = {}) => {
+      const loginPageResponse = async (extra = {}) => {
         const storage = await getStorageDiagnostics(env);
         return new Response(renderLoginPage(url.hostname, {
           initialized: storage.hasPassword,
@@ -366,29 +367,67 @@ export default {
         }
 
         // ۴-الف: صفحه اصلی /
-        // ریشه یک صفحهٔ معرفی ساده و ثابت است: نه فرم ورود، نه محتوای شخص ثالث.
-        // قبلاً ریشه می‌توانست سایت بیرونی را بازپخش کند یا یکی از چند سایت
-        // تقلیدی را نشان دهد؛ هر دو رفتار حذف شد تا دامنه هیچ محتوای شبیه‌سازی‌شده
-        // یا جعل برند منتشر نکند و گزارش سوءاستفاده به حساب نرسد.
         if (url.pathname === '/' || pathParts.length === 0) {
-          return new Response(renderLandingPage(url.hostname, { version: VERSION }), {
+          if (globalCfg.homepage && String(globalCfg.homepage).trim()) {
+            try {
+              const targetUrl = new URL(String(globalCfg.homepage).trim());
+              if (
+                (targetUrl.protocol === 'https:' || targetUrl.protocol === 'http:') &&
+                targetUrl.hostname.toLowerCase() !== url.hostname.toLowerCase() &&
+                !isPrivateOrReservedTarget(targetUrl.hostname)
+              ) {
+                const ctrl = new AbortController();
+                const timer = setTimeout(() => ctrl.abort(), 3500);
+                const camouflageResp = await fetch(targetUrl.toString(), {
+                  method: 'GET',
+                  headers: {
+                    'User-Agent': request.headers.get('User-Agent') || 'Mozilla/5.0',
+                    Accept: request.headers.get('Accept') || '*/*'
+                  },
+                  redirect: 'follow',
+                  signal: ctrl.signal
+                });
+                clearTimeout(timer);
+                if (camouflageResp.ok) {
+                  return new Response(await camouflageResp.text(), {
+                    status: camouflageResp.status,
+                    headers: {
+                      'Content-Type': camouflageResp.headers.get('Content-Type') || 'text/html; charset=utf-8',
+                      'Cache-Control': 'no-cache, no-store, must-revalidate',
+                      'X-Robots-Tag': 'noindex, nofollow, noarchive'
+                    }
+                  });
+                }
+              }
+            } catch (_e) {}
+          }
+          if (false) {
+            try {
+              const camouflageResp = null;
+              if (camouflageResp.ok) {
+                return new Response(await camouflageResp.text(), {
+                  status: camouflageResp.status,
+                  headers: {
+                    'Content-Type': camouflageResp.headers.get('Content-Type') || 'text/html; charset=utf-8',
+                    'Cache-Control': 'no-cache, no-store, must-revalidate'
+                  }
+                });
+              }
+            } catch (_e) {}
+          }
+          // ریشه هرگز صفحهٔ ورود یا پنل نیست: یک سایت عمومی واقعی و ثابت برای
+          // همین استقرار نمایش داده می‌شود. حتی با نشست معتبر هم ریشه به پنل
+          // هدایت نمی‌شود؛ مسیر ادمین تنها راه ورود است.
+          let skin = '';
+          try {
+            skin = await getOrCreateCamouflageSite(env, CAMOUFLAGE_SITE_IDS);
+          } catch (_e) {}
+          return new Response(renderCamouflageSite(url.hostname, skin), {
             status: 200,
             headers: {
               'Content-Type': 'text/html; charset=utf-8',
               'Cache-Control': 'public, max-age=300, s-maxage=900',
-              'X-Robots-Tag': 'noindex, nofollow, noarchive',
-              'Referrer-Policy': 'no-referrer'
-            }
-          });
-        }
-
-        // robots.txt: هیچ موتور جست‌وجویی این دامنه را فهرست نمی‌کند.
-        if (url.pathname === '/robots.txt') {
-          return new Response('User-agent: *\nDisallow: /\n', {
-            status: 200,
-            headers: {
-              'Content-Type': 'text/plain; charset=utf-8',
-              'Cache-Control': 'public, max-age=3600'
+              'X-Robots-Tag': 'noindex, nofollow, noarchive'
             }
           });
         }

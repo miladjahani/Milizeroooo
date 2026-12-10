@@ -28,15 +28,15 @@ import {
   IPV6_CANDIDATE_SOURCES,
   IP_CANDIDATE_SOURCES,
   EDGE_MIRROR_SOURCES
-} from '../config/sources.ts';
+} from '../config/sources.js';
 import {
   DIRECT_DOMAINS,
   ECH_DOMAINS,
   FALLBACK_PROXY_IPS,
   OFFICIAL_DIRECT_IPS,
   OFFICIAL_DIRECT_IPV6
-} from '../config/defaults.ts';
-import { isValidDomain, isValidIpAddress } from './utils.ts';
+} from '../config/defaults.js';
+import { isValidDomain, isValidIpAddress } from './utils.js';
 
 // استخرهای cfnew چند بار در روز عوض می‌شوند؛ با TTL متعادل هم از سقف subrequest
 // کلادفلر محافظت می‌شود و هم نودها همیشه به‌روز می‌مانند.
@@ -348,7 +348,7 @@ async function poolReadCache() {
   try {
     const hit = await cache.match(`${POOL_CACHE_BASE}/v1`);
     if (!hit) return null;
-    const data: MiliRecord = await hit.json();
+    const data = await hit.json();
     if (!data || !Array.isArray(data.ipv4) || !data.ipv4.length) return null;
     return data;
   } catch (_e) {
@@ -356,7 +356,7 @@ async function poolReadCache() {
   }
 }
 
-export async function getEdgePool(cfg: MiliRecord = {}, options: MiliRecord = {}) {
+export async function getEdgePool(cfg = {}, options = {}) {
   const now = Date.now();
   if (memoryPool.value && now - memoryPool.at < POOL_TTL_MS) return memoryPool.value;
 
@@ -452,9 +452,9 @@ export async function warmEdgePool() {
 }
 
 // انتخاب چرخشی با پرهیز از تکرار، برای نودهای ساب‌لینک
-export function pickFromPool(pool = [], count = 1, options: MiliRecord = {}) {
+export function pickFromPool(pool = [], count = 1, options = {}) {
   const list = Array.isArray(pool) ? pool.filter(Boolean) : [];
-  const wanted = Math.max(1, parseInt(String(count), 10) || 1);
+  const wanted = Math.max(1, parseInt(count, 10) || 1);
   if (!list.length) return [];
   const stride = Math.max(1, Math.floor(list.length / wanted));
   const bucket = Math.floor(Date.now() / (options.windowMs || 15 * 60 * 1000));

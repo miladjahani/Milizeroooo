@@ -10,9 +10,6 @@
 // telegram_proxy دیتابیس D1 (و در نبود D1، در حافظهٔ ایزوله) نگه‌داری می‌شود.
 // ============================================================================
 
-import { BRAND_NAME } from '../config/defaults.ts';
-import { detectD1Binding } from '../db/d1.ts';
-
 const TGP_TEXT_ENCODER = new TextEncoder();
 const TGP_TEXT_DECODER = new TextDecoder();
 const TGP_FRAME = Object.freeze({
@@ -106,7 +103,7 @@ function tgpHexToBytes(hex) {
   return out;
 }
 
-function tgpBytesToHex(bytes: Uint8Array) {
+function tgpBytesToHex(bytes) {
   return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
 }
 
@@ -166,9 +163,6 @@ async function tgpSha256(bytes) {
 }
 
 class TgpAesCtrStream {
-  keyPromise: any;
-  counter: any;
-  spare: any;
   constructor(keyBytes, ivBytes) {
     if (keyBytes.length !== 32 || ivBytes.length !== 16) throw new Error('bad AES material');
     this.keyPromise = crypto.subtle.importKey('raw', keyBytes, 'AES-CTR', false, ['encrypt']);
@@ -413,7 +407,7 @@ function tgpJson(payload, status = 200) {
 // ---------------------------------------------------------------------------
 // ذخیره‌سازی: جدول telegram_proxy در D1 (تک‌ردیفی) با پشتیبان حافظهٔ ایزوله
 // ---------------------------------------------------------------------------
-const TGP_MEM: MiliRecord = {
+const TGP_MEM = {
   row: null,
   lastFetch: 0,
   activeSessions: 0,
@@ -654,21 +648,6 @@ async function tgpStatusPayload(env, url) {
 // نشست رله: هر اتصال تلگرام ↔ یک سوکت MTProto به دیتاسنتر تلگرام
 // ---------------------------------------------------------------------------
 class TgpRelaySession {
-  [key: string]: any;
-  ctx: any;
-  env: any;
-  ws: any;
-  secret: any;
-  countedActive: any;
-  streams: any;
-  closedIds: any;
-  maxStreams: any;
-  messageChain: any;
-  ingressBytes: any;
-  ingressItems: any;
-  uplinkBytes: any;
-  uplinkItems: any;
-  downlinkWaiters: any;
   constructor(ctx, env, ws, secret) {
     this.ctx = ctx;
     this.env = env;
@@ -770,7 +749,7 @@ class TgpRelaySession {
       downlinkBytes: 0,
       downlinkItems: 0
     };
-    (stream as MiliRecord).handshakeTimer = setTimeout(() => {
+    stream.handshakeTimer = setTimeout(() => {
       this.closeStream(id, true);
     }, TGP_LIMITS.handshakeTimeout);
     this.streams.set(id, stream);
@@ -1036,7 +1015,7 @@ class TgpRelaySession {
     this.shutdown(reason);
   }
 
-  shutdown(reason?: any) {
+  shutdown() {
     if (this.closed) return;
     this.closed = true;
     if (this.countedActive) {
@@ -1210,7 +1189,7 @@ h2{font-size:17px;margin:16px 0 3px;font-weight:800}.intro{color:var(--muted);fo
 // ---------------------------------------------------------------------------
 // هندلرهای عمومی (بدون احراز هویت، مثل خود پروتکل تلگرام)
 // ---------------------------------------------------------------------------
-export async function handleTelegramProxyGenericRequest(request, env, url) {
+async function handleTelegramProxyGenericRequest(request, env, url) {
   const path = url.pathname;
   if (path !== '/' && path !== '/healthz') return null;
   const config = await tgpGetConfig(env);
@@ -1235,7 +1214,7 @@ export async function handleTelegramProxyGenericRequest(request, env, url) {
   return null;
 }
 
-export async function handleTelegramProxyWs(request, env, ctx, url) {
+async function handleTelegramProxyWs(request, env, ctx, url) {
   const config = await tgpGetConfig(env);
   if (!config.active) return tgpCamouflage();
   tgpTrackTraffic(env, ctx, 0, true);
@@ -1260,7 +1239,7 @@ export async function handleTelegramProxyWs(request, env, ctx, url) {
   });
 }
 
-export async function handleTelegramProxySessionRequest(request, env, ctx, url) {
+async function handleTelegramProxySessionRequest(request, env, ctx, url) {
   const config = await tgpGetConfig(env);
   if (!config.active) return tgpCamouflage();
   const expectedHost = tgpCanonicalHost(env.PUBLIC_HOSTNAME || url.hostname);
@@ -1296,7 +1275,7 @@ export async function handleTelegramProxySessionRequest(request, env, ctx, url) 
 // ---------------------------------------------------------------------------
 // API مدیریت پروکسی (فقط با نشست معتبر مدیر از مسیر /api/...)
 // ---------------------------------------------------------------------------
-export async function handleTelegramProxyAdminApi(request, env, ctx, url, subPath) {
+async function handleTelegramProxyAdminApi(request, env, ctx, url, subPath) {
   const action = String(subPath || '').slice('telegram-proxy/'.length).replace(/\/+$/, '');
   if (action === 'status' && request.method === 'GET') {
     return tgpJson(await tgpStatusPayload(env, url));

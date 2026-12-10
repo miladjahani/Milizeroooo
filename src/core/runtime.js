@@ -3,11 +3,12 @@
 // هستهٔ پروکسی ورکر + احراز هویت چندکاربره D1 و ثبت ترافیک
 // ============================================================================
 
-import { PROXYIP_FALLBACKS, resolveProxyIpValue } from '../config/defaults.ts';
-import { isPrivateOrReservedTarget, isValidUuid, parseAddressAndPort, sha224Hex, sharedDecoder, timingSafeEqualStr } from './utils.ts';
-import { getXhttpPaddingMeta, selectFallbackProxyAddress } from '../subscription/generator.ts';
-import { recordUserActivity } from '../db/d1.ts';
-import { SsAeadSession } from './shadowsocksAead.ts';
+import { connect as cfConnect } from 'cloudflare:sockets';
+import { PROXYIP_FALLBACKS, resolveProxyIpValue } from '../config/defaults.js';
+import { isPrivateOrReservedTarget, isValidUuid, parseAddressAndPort, sha224Hex, sharedDecoder, timingSafeEqualStr } from './utils.js';
+import { getXhttpPaddingMeta, selectFallbackProxyAddress } from '../subscription/generator.js';
+import { recordUserActivity } from '../db/d1.js';
+import { SsAeadSession } from './shadowsocksAead.js';
 
 const ADDR_TYPE_IPV4 = 1;
 const ADDR_TYPE_DOMAIN = 2;
@@ -1047,7 +1048,7 @@ export async function handleWebSocketUpgrade(request, env, ctx, globalCfg, allUs
   serverWs.accept();
   serverWs.binaryType = 'arraybuffer';
 
-  let remoteState: MiliRecord = { socket: null, writer: null, drainUpload: null };
+  let remoteState = { socket: null, writer: null, drainUpload: null };
   let isDnsSession = false;
   let detectedProto = null;
   let matchedUserObj = null;

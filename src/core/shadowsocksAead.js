@@ -5,7 +5,7 @@
 // کلید اصلی با EVP_BytesToKey/MD5 و کلید هر جهت با HKDF-SHA1 ساخته می‌شود.
 // ============================================================================
 
-import { getRandomBytesSafe, getSafeCrypto, md5Hex } from './utils.ts';
+import { getRandomBytesSafe, getSafeCrypto, md5Hex } from './utils.js';
 
 const te = new TextEncoder();
 const MAX_CHUNK = 0x3fff;
@@ -59,17 +59,6 @@ async function deriveSessionKey(master, salt) {
 }
 
 export class SsAeadSession {
-  master: any;
-  cipher: any;
-  info: any;
-  decKey: any;
-  decNonce: any;
-  decBuffer: any;
-  encKey: any;
-  encNonce: any;
-  encSaltSent: any;
-  pendingLen: any;
-  encSaltPrefix: any;
   constructor(master, cipher = 'aes-128-gcm') {
     this.master = master;
     this.cipher = cipher;

@@ -10,7 +10,7 @@ import path from 'node:path';
 import assert from 'node:assert';
 import nodeCrypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { CF_PORT_CHOICES, MAX_SUB_NODE_COUNT, VERSION } from '../src/config/defaults.ts';
+import { CF_PORT_CHOICES, MAX_SUB_NODE_COUNT, VERSION } from '../src/config/defaults.js';
 
 if (!globalThis.crypto && nodeCrypto.webcrypto) {
   globalThis.crypto = nodeCrypto.webcrypto;
@@ -334,7 +334,7 @@ async function runTests() {
     const adminResp = await worker.fetch(new Request(`https://mili.example.com/${adminUuid}`), d1Env, {});
     assert.strictEqual(adminResp.status, 200, 'پنل مدیریت با D1 باید با کد 200 باز شود');
     const adminHtml = await adminResp.text();
-    assert.ok(adminHtml.includes('mili'), 'صفحهٔ ورود مسیر مدیریت باید شامل برند باشد');
+    assert.ok(adminHtml.includes('StudioDocs'), 'صفحهٔ ورود مسیر مدیریت باید شامل برند باشد');
     assert.ok(/var DIRECT_GATE = true/.test(adminHtml), 'مسیر مدیریت مستقیم مودال ورود را باز می‌کند');
     console.log('  ✓ تست ۲ (پنل مدیریت OS و ساخت خودکار جداول D1): موفق');
 
